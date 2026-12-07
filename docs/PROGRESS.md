@@ -432,13 +432,20 @@ deploy, do one last check on everything to check for bugs, after that you can co
     datasheet line, and `·` list separators;
   - release report counts filled from the logs.
 
+### Milestone 7 — commit, deploy, push (2026-12-07 16:24–16:35)
+- Commit `4c80051` on `main` (142 files, the owner's Git identity, attribution trailers). Checked before committing:
+  no `.env*`, secrets, `.vercel/`, `node_modules/`, `dist/`, `test-results/`, materials or master prompt.
+- Deploy: `npx --yes vercel@65.9.0 deploy --prod --yes` created the Vercel project `feit-virtual-lab` (scope
+  andrej3), `readyState` READY in 32 s. Production URL https://feit-virtual-lab.vercel.app:
+  - public, HTTP 200. The per-deployment URL redirects to a Vercel login (Standard Protection), as expected;
+  - the served `index.html` is byte-identical to the locally tested `dist/index.html` (same asset hashes);
+  - headers: CSP meta tag, `nosniff`, `no-referrer`, Permissions-Policy, HSTS; `/assets/*` immutable;
+  - smoke test `$SCRATCH/deploy-smoke` (Playwright, `DEPLOY_URL`): opens, KaTeX on intro card 2, `oet-divider`
+    completed through the interface, no console errors, no requests to other hosts → 1 passed (23.4 s).
+- The Vercel CLI appended `.vercel` to `.gitignore` next to the existing `.vercel/`; kept as the single rule `.vercel`.
+- README section „Објавена верзија“ and report section „Објавено“ with the URL and the repository.
+
 ### NEXT (exact)
-1. (done) Final run, coverage validation, materials check, report counts.
-2. Commit on `main`. The repository is already initialized with the remote
-   `git@github.com:nikolovskiandrej/feitvirtualab.git` (public, created by the owner). Commit with
-   `git commit -F $SCRATCH/commit-msg.txt`.
-3. Run `npx --yes vercel@65.9.0 deploy --prod --yes`, then the smoke test
-   `DEPLOY_URL=… npx playwright test -c $SCRATCH/deploy-smoke/pw.config.ts`, then add the URL to the README and report
-   and commit.
-4. `git push -u origin main`.
-5. Stop the servers on 4173/5173 and verify with `ss -ltnp`.
+1. Commit the docs (README, report, PROGRESS, `.gitignore`) and run `git push -u origin main`
+   (`git@github.com:nikolovskiandrej/feitvirtualab.git`).
+2. Stop the servers on 4173/5173 (none should be running) and verify with `ss -ltnp`.

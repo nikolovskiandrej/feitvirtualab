@@ -41,6 +41,16 @@ AC/Боде, фазори, логичка), 3D и 2D клупа со NI ELVIS II
 node scripts/coverage-report.mjs --vitest test-results/unit-results.json --playwright test-results/e2e-results.json
 ```
 
+## Објавена верзија
+
+- **Веб:** https://feit-virtual-lab.vercel.app (Vercel, статична `dist/`; истиот код како локално, без сервер,
+  најава или надворешни услуги). Вежбите и проектите се чуваат во прелистувачот на студентот (IndexedDB), не на
+  серверот.
+- **Објавување на нова верзија** (од оваа папка, со најавен Vercel CLI): `npx vercel deploy --prod`.
+  Vercel извршува `npm ci` и `npm run build` (`vercel.json`); `.vercelignore` ги изоставува `node_modules`, `dist`,
+  резултатите од тестовите и `.env*`.
+- **Изворен код:** https://github.com/nikolovskiandrej/feitvirtualab
+
 ## Работа со апликацијата
 
 - **Почетен екран $\to$ „Курсеви и вежби“**: 18 вежби (12 од доставените листови: ЛД ЛВ1–ЛВ5 на NI ELVIS II+, Е1 ЛВ1–ЛВ7
