@@ -445,7 +445,17 @@ deploy, do one last check on everything to check for bugs, after that you can co
 - The Vercel CLI appended `.vercel` to `.gitignore` next to the existing `.vercel/`; kept as the single rule `.vercel`.
 - README section „Објавена верзија“ and report section „Објавено“ with the URL and the repository.
 
+- Push: `git push -u origin main` → `origin/main` = `1ba81e1` (2 commits).
+- Vercel had connected the new project to the GitHub remote (added before the CLI deploy), so the push started a
+  Git production deployment. GitHub status: “Vercel: success”. `vercel ls feit-virtual-lab`: one project, two
+  production deployments (CLI 10 s, Git 23 s). Project Node.js version 26.x, Vercel's default; locally 24.23.0.
+  The live `index.html` is still byte-identical to the tested build, and the smoke test passed again (22.6 s).
+- README and report: pushes to `main` publish automatically; the Node version is recorded.
+
 ### NEXT (exact)
-1. Commit the docs (README, report, PROGRESS, `.gitignore`) and run `git push -u origin main`
-   (`git@github.com:nikolovskiandrej/feitvirtualab.git`).
-2. Stop the servers on 4173/5173 (none should be running) and verify with `ss -ltnp`.
+Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
+1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`
+   and `npx playwright test tests/e2e/j11-library.spec.ts`.
+2. G-04 pinouts: compare with the manufacturers' PDFs, update `src/catalog/chips.ts`, then
+   `npx vitest run tests/unit/chips.test.ts`.
+3. Other browsers: add a Firefox project to `playwright.config.ts`, then `npm run e2e`.

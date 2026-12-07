@@ -46,7 +46,8 @@ node scripts/coverage-report.mjs --vitest test-results/unit-results.json --playw
 - **Веб:** https://feit-virtual-lab.vercel.app (Vercel, статична `dist/`; истиот код како локално, без сервер,
   најава или надворешни услуги). Вежбите и проектите се чуваат во прелистувачот на студентот (IndexedDB), не на
   серверот.
-- **Објавување на нова верзија** (од оваа папка, со најавен Vercel CLI): `npx vercel deploy --prod`.
+- **Објавување на нова верзија:** секое праќање (`git push`) на гранката `main` автоматски објавува нова верзија
+  (Vercel е поврзан со складиштето). Рачно, од оваа папка со најавен Vercel CLI: `npx vercel deploy --prod`.
   Vercel извршува `npm ci` и `npm run build` (`vercel.json`); `.vercelignore` ги изоставува `node_modules`, `dist`,
   резултатите од тестовите и `.env*`.
 - **Изворен код:** https://github.com/nikolovskiandrej/feitvirtualab
