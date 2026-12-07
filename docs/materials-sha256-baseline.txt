@@ -1,0 +1,12 @@
+d790eb0cf2edade42b4be240848f116ee2eee9038a564a70d5c59d3dd366b7ad  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV1-E1(+LKDA)-Lab instrumentacija.pdf
+62a47041d2b3ea1709346528adc3bce37e5a19ba6eaeb5aa93870083e022331e  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV2-E1-Primena na OZ.pdf
+e89fcfda81651fc3ff2a91953ef5a8b6cdd37af3e4e6e12c8737fdd1cd8ddf6f  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV3-E1-Staticki k-ki na diodi.pdf
+ffac3f831a99847c98feff63f88faa82d1441345eab1d4cf7c19f81ce48d8f84  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV4-E1-Ogranicuvaci.pdf
+53b1da7f25d407a8ae520e05f715c7fe8e80935c6ad44a82e178fa29fee8d1a8  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV5-E1-Nasocuvaci.pdf
+43783e75e2aaf51946c39bd8aeae2179031a3b0a0a971a78f9e768b3a7ec0f03  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV6-E1-Staticki k-ki na tranzistor.pdf
+5535277fe3addf76e9a7754f96561ca9d6b6c1a9a3849f57f3bb0778bd58db05  materijali/Лабораториски вежби-20261206/Упатства за вежбите (елаборати)/LV7-E1-Zasiluvac so tranzistor.pdf
+b0f3432d20982e7050e441db6437b64b8a29e739a323b5f424735fcd7cf0150f  materijali/Лабораториски вежби-практикум-20261206/LD2025_LabVezba_br2.pdf
+85bac17fd6dce396de9c72cb6741d8ef1d79c58e2209bc6e201b8dee17c03b52  materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br1.pdf
+d583ab9d1c6080b7e248c357e58e58542d10b28115346931daa44124b64e864f  materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br3.pdf
+3637e8ff437dcef91f98cf4068fcc1d7eeca0de0212b3a4bf7c3fde328947661  materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br4.pdf
+e15b301a846021d672a8efb15e648fa93a762714d0d98a7a917ffc7f9200b7fc  materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br5.pdf

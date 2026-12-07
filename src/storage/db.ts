@@ -1,0 +1,145 @@
+// Local persistence in IndexedDB (no server, no account). Stores: projects, exercises (authored or
+// imported labs), attachments (local reference files for authoring) and settings.
+// Writes are whole-record puts inside a transaction, so a failed save never leaves a half-written project.
+import type { Project } from './project';
+import { migrateProject } from './project';
+
+const DB_NAME = 'feit-virtual-lab';
+const DB_VERSION = 1;
+
+export interface AttachmentRec {
+  id: string;
+  exerciseId: string;
+  name: string;
+  type: string;
+  size: number;
+  data: Blob;
+  addedAt: string;
+}
+
+export interface ProjectMeta {
+  id: string;
+  title: string;
+  updatedAt: string;
+  view: '2d' | '3d';
+  lesson?: string;
+  /** completed lesson steps (for the course browser) */
+  done?: number;
+  board?: string;
+}
+
+let dbp: Promise<IDBDatabase> | null = null;
+
+function idb(): IDBFactory {
+  const f = (globalThis as { indexedDB?: IDBFactory }).indexedDB;
+  if (!f) throw new Error('IndexedDB is not available in this browser');
+  return f;
+}
+
+export function openDb(): Promise<IDBDatabase> {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve, reject) => {
+    const req = idb().open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      // version 1 schema; later versions add stores/indices here, keyed on oldVersion
+      if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('exercises')) db.createObjectStore('exercises', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('attachments')) {
+        const s = db.createObjectStore('attachments', { keyPath: 'id' });
+        s.createIndex('byExercise', 'exerciseId');
+      }
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('database upgrade blocked by another tab'));
+  });
+  return dbp;
+}
+
+/** for tests: forget the cached connection */
+export function resetDbCache(): void {
+  dbp = null;
+}
+
+function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void, durability?: IDBTransactionDurability): Promise<T | undefined> {
+  return openDb().then(
+    (db) =>
+      new Promise<T | undefined>((resolve, reject) => {
+        const t = durability ? db.transaction(store, mode, { durability }) : db.transaction(store, mode);
+        const s = t.objectStore(store);
+        let result: T | undefined;
+        const r = fn(s);
+        if (r) r.onsuccess = () => (result = r.result);
+        t.oncomplete = () => resolve(result);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error ?? new Error('transaction aborted'));
+      }),
+  );
+}
+
+/**
+ * Store a project. Resolves when the transaction has committed with strict durability (flushed to disk where the
+ * browser supports it): only then may the autosave report "saved" and drop the crash-journal entry it covers.
+ */
+export async function saveProject(p: Project): Promise<void> {
+  // round-trip through JSON: stored data is plain (no class instances, no functions)
+  const plain = JSON.parse(JSON.stringify(p)) as Project;
+  await tx('projects', 'readwrite', (s) => s.put(plain), 'strict');
+}
+
+export async function loadProject(id: string): Promise<Project | null> {
+  const raw = await tx<unknown>('projects', 'readonly', (s) => s.get(id));
+  if (!raw) return null;
+  const m = migrateProject(raw);
+  if (!m.ok) throw new Error(`stored project cannot be opened: ${m.errors.join('; ')}`);
+  return m.project;
+}
+
+export async function listProjects(): Promise<ProjectMeta[]> {
+  const all = (await tx<Project[]>('projects', 'readonly', (s) => s.getAll() as IDBRequest<Project[]>)) ?? [];
+  return all
+    .map((p) => ({ id: p.id, title: p.title, updatedAt: p.updatedAt, view: p.view, lesson: p.lesson?.exerciseId, done: p.lesson ? Object.keys(p.lesson.done ?? {}).length : undefined, board: p.bench?.board }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await tx('projects', 'readwrite', (s) => s.delete(id));
+}
+
+export async function putExercise(ex: { id: string }): Promise<void> {
+  await tx('exercises', 'readwrite', (s) => s.put(JSON.parse(JSON.stringify(ex))));
+}
+
+export async function listExercises<T>(): Promise<T[]> {
+  return ((await tx<T[]>('exercises', 'readonly', (s) => s.getAll() as IDBRequest<T[]>)) ?? []) as T[];
+}
+
+export async function deleteExercise(id: string): Promise<void> {
+  await tx('exercises', 'readwrite', (s) => s.delete(id));
+}
+
+export async function putAttachment(a: AttachmentRec): Promise<void> {
+  await tx('attachments', 'readwrite', (s) => s.put(a));
+}
+
+export async function getAttachment(id: string): Promise<AttachmentRec | undefined> {
+  return tx<AttachmentRec>('attachments', 'readonly', (s) => s.get(id));
+}
+
+export async function listAttachments(exerciseId: string): Promise<AttachmentRec[]> {
+  return ((await tx<AttachmentRec[]>('attachments', 'readonly', (s) => s.index('byExercise').getAll(exerciseId) as IDBRequest<AttachmentRec[]>)) ?? []) as AttachmentRec[];
+}
+
+export async function deleteAttachment(id: string): Promise<void> {
+  await tx('attachments', 'readwrite', (s) => s.delete(id));
+}
+
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  return tx<T>('settings', 'readonly', (s) => s.get(key));
+}
+
+export async function setSetting(key: string, value: unknown): Promise<void> {
+  await tx('settings', 'readwrite', (s) => s.put(value, key));
+}

@@ -1,0 +1,10 @@
+# Vercel builds from source (npm ci && npm run build): local builds, test output and secrets stay here
+node_modules
+dist
+test-results
+playwright-report
+blob-report
+.vercel
+*.log
+.env
+.env.*

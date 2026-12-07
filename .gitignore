@@ -1,0 +1,17 @@
+# dependencies and build output
+node_modules/
+dist/
+.vercel/
+
+# test output (re-created by npm test / npm run e2e)
+test-results/
+playwright-report/
+blob-report/
+
+# local environment and editor files
+.env
+.env.*
+*.log
+.DS_Store
+.idea/
+.vscode/
