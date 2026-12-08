@@ -5,7 +5,7 @@ import type { Tr } from '../catalog/types';
 export type Locale = 'mk' | 'en';
 
 const S = {
-  app: ['ФЕИТ Виртуелна лабораторија', 'FEIT Virtual Lab'],
+  app: ['Virtual Lab', 'Virtual Lab'],
   home: ['Почетна', 'Home'],
   courses: ['Курсеви и вежби', 'Courses and labs'],
   start: ['Започни', 'Start'],

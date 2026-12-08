@@ -22,7 +22,7 @@ import { getLocale, Locale, setLocale as setLoc, t } from '../i18n/i18n';
 import { validateExercise } from '../lessons/schema';
 
 export type View = '2d' | 'board' | '3d';
-export type Screen = 'home' | 'work' | 'authoring' | 'logic' | 'uncertainty' | 'intro';
+export type Screen = 'home' | 'work' | 'authoring' | 'logic' | 'uncertainty' | 'intro' | 'library' | 'review';
 
 export type Tool2D =
   | { kind: 'select' }
@@ -88,6 +88,12 @@ interface Snap {
 export interface State {
   locale: Locale;
   screen: Screen;
+  /** draft shown on the review screen (PDF → exercise) */
+  draftId: string | null;
+  /** course filter of the lab library (set when an imported lab is shown) */
+  libSubject: string;
+  /** a direct link to a project or lab is being opened (nothing else is shown meanwhile) */
+  routing: boolean;
   project: Project | null;
   saveState: 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
   saveError?: string;
@@ -121,6 +127,7 @@ export interface State {
   // actions
   setLocale(l: Locale): void;
   go(s: Screen): void;
+  openDraft(id: string): void;
   newProject(kind: '2d' | 'bench', board?: BoardId): void;
   openProject(p: Project): void;
   closeProject(): void;
@@ -158,6 +165,18 @@ export interface State {
   revealHint(): void;
   loadReference(): Promise<void>;
 }
+
+/** the screen named by the address at start-up (see route.ts): shown from the first frame */
+const BOOT: { screen: Screen; draftId: string | null; routing: boolean } = (() => {
+  const h = typeof location !== 'undefined' ? location.hash : '';
+  const m = /^#\/(library|draft|tools|project|lab)(?:\/([^/]+))?/.exec(h);
+  if (!m) return { screen: 'home', draftId: null, routing: false };
+  if (m[1] === 'library') return { screen: 'library', draftId: null, routing: false };
+  if (m[1] === 'draft' && m[2]) return { screen: 'review', draftId: decodeURIComponent(m[2]), routing: false };
+  if (m[1] === 'tools' && ['authoring', 'logic', 'uncertainty', 'intro'].includes(m[2] ?? '')) return { screen: m[2] as Screen, draftId: null, routing: false };
+  if ((m[1] === 'project' || m[1] === 'lab') && m[2]) return { screen: 'home', draftId: null, routing: true };
+  return { screen: 'home', draftId: null, routing: false };
+})();
 
 export const sim = new SimClient();
 export const lessonWorker = new LessonClient();
@@ -289,7 +308,10 @@ export const useStore = create<State>((set, get) => {
 
   return {
     locale: getLocale(),
-    screen: 'home',
+    screen: BOOT.screen,
+    draftId: BOOT.draftId,
+    libSubject: '',
+    routing: BOOT.routing,
     project: null,
     saveState: 'idle',
     recovered: [],
@@ -324,7 +346,14 @@ export const useStore = create<State>((set, get) => {
       void setSetting('locale', l).catch(() => undefined);
     },
     go(s) {
+      if (get().screen === 'work' && s !== 'work' && get().project) {
+        get().closeProject();
+      }
       set({ screen: s });
+    },
+    openDraft(id) {
+      if (get().screen === 'work' && get().project) get().closeProject();
+      set({ screen: 'review', draftId: id });
     },
     set(k, v) {
       set({ [k]: v } as Partial<State>);

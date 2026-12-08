@@ -173,6 +173,8 @@ export function placementPreview(bench: BenchDoc, hover: string | null): { holes
       const m = dipHoles(board, hover, n);
       return m ? { holes: Object.values(m), ok: Object.values(m).every((h) => !occ.has(h)) } : { holes: [hover], ok: false };
     }
+    // hovering a hole this part already uses: show it once, as a rejected spot (a click there is refused: SAME_HOLE)
+    if (tool.holes.includes(hover)) return { holes: [...tool.holes], ok: false };
     return { holes: [...tool.holes, hover], ok: !occ.has(hover) || hover.startsWith('T:') };
   }
   if (tool.kind === 'module' && tool.module === 'pico') {

@@ -1,18 +1,21 @@
-// Start screen: new circuit / bench, the course library with local progress, recent projects, import with a
-// preview of what the file contains, and the extra tools.
-import { useEffect, useMemo, useState } from 'react';
-import { useStore } from './store';
-import { t, tr, SUBJECT_TITLES } from '../i18n/i18n';
-import { LIBRARY, LESSON_BY_ID } from '../lessons/library';
+// Dashboard: the Virtual Lab mark, „Внеси PDF вежба“ (handout → reviewed draft → guided lab) as the primary action,
+// a new workspace, the unfinished attempt to resume, recent projects and drafts, file import and the tools.
+// Built-in labs and their worked solutions live in the lab library (navigation), not here.
+import { useEffect, useState } from 'react';
+import { useStore, findExercise } from './store';
+import { t, tr } from '../i18n/i18n';
+import { LESSON_BY_ID } from '../lessons/library';
 import type { Exercise } from '../lessons/schema';
-import { deleteProject, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
+import { deleteDraft, deleteProject, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
 import { exportProject, importProject, Project } from '../storage/project';
 import { describeExercise, importExercise, ImportedAttachment } from '../storage/exerciseFile';
 import { downloadText, readTextFile, safeName } from './files';
 import { APP_VERSION } from '../version';
 import { BOARDS } from '../bench/boards';
 import { newId } from '../circuit/doc';
-import { Rich } from './Rich';
+import { AppHeader } from './AppHeader';
+import { Brand } from './Brand';
+import { PdfImport } from './import/PdfImport';
 
 type Locale = 'mk' | 'en';
 
@@ -21,97 +24,42 @@ type Pending =
   | { kind: 'exercise'; exercise: Exercise; attachments: ImportedAttachment[]; warnings: string[]; name: string; replaces: boolean }
   | { kind: 'error'; errors: string[]; name: string };
 
-const SUBJECTS = ['OET', 'OEK', 'E1', 'MEP', 'LD', 'DIE', 'E2'];
-
-function LessonCard({ ex, metas, custom }: { ex: Exercise; metas: ProjectMeta[]; custom: boolean }) {
-  const locale = useStore((s) => s.locale) as Locale;
-  const S = useStore.getState;
-  const saved = metas.filter((m) => m.lesson === ex.id);
-  const best = saved.reduce<ProjectMeta | null>((a, m) => (!a || (m.done ?? 0) > (a.done ?? 0) ? m : a), null);
-  const latest = saved[0];
-  const total = ex.steps.length;
-  const done = best?.done ?? 0;
-  const resume = async () => {
-    if (!latest) return;
-    const p = await loadProject(latest.id).catch(() => null);
-    if (p) S().openProject(p);
-  };
-  return (
-    <li className="lcard" data-testid={`lesson-${ex.id}`}>
-      <div className="lnum">{ex.number ?? ex.subject}</div>
-      <div className="lbody">
-        <b>
-          <Rich text={tr(ex.title, locale)} />
-        </b>
-        <p className="muted small">
-          <Rich text={tr(ex.summary, locale)} />
-        </p>
-        <div className="badges">
-          <span className={`badge ${ex.sourceBacked ? 'src' : 'orig'}`}>{ex.sourceBacked ? t('sourceBacked') : locale === 'mk' ? 'оригинална вежба' : 'original lab'}</span>
-          {custom ? <span className="badge">{locale === 'mk' ? 'увезена' : 'imported'}</span> : null}
-          <span className="badge">{ex.workspace === 'bench' ? tr(BOARDS[ex.board ?? 'ni-elvis-2plus'].title, locale) : locale === 'mk' ? '2D шема' : '2D schematic'}</span>
-          {ex.minutes ? <span className="badge">~{ex.minutes} min</span> : null}
-        </div>
-      </div>
-      <div className="lprog" aria-label={locale === 'mk' ? 'напредок' : 'progress'}>
-        {saved.length ? (
-          <>
-            <span className="bar">
-              <i style={{ width: `${(100 * done) / Math.max(1, total)}%` }} />
-            </span>
-            <span className="small">
-              {done}/{total}
-            </span>
-          </>
-        ) : null}
-      </div>
-      <div className="lact">
-        {latest ? (
-          <button className="primary" onClick={() => void resume()} data-testid={`resume-${ex.id}`}>
-            {t('resume')}
-          </button>
-        ) : null}
-        <button className={latest ? '' : 'primary'} onClick={() => S().startLesson(ex, 'practice')} data-testid={`practice-${ex.id}`}>
-          {t('modePractice')}
-        </button>
-        <button onClick={() => S().startLesson(ex, 'demo')} data-testid={`demo-${ex.id}`}>
-          {t('modeDemo')}
-        </button>
-        <button onClick={() => S().startLesson(ex, 'free')} title={locale === 'mk' ? 'Со деловите од вежбата, без чекори' : 'With the lab’s parts, without steps'}>
-          {t('modeFree')}
-        </button>
-      </div>
-    </li>
-  );
-}
+const when = (iso: string, locale: Locale) => new Date(iso).toLocaleString(locale === 'mk' ? 'mk-MK' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function Home() {
   const locale = useStore((s) => s.locale) as Locale;
   const custom = useStore((s) => s.custom);
-  const reducedMotion = useStore((s) => s.reducedMotion);
   const recovered = useStore((s) => s.recovered);
   const recoveryKept = useStore((s) => s.recoveryKept);
   const S = useStore.getState;
-  const [metas, setMetas] = useState<ProjectMeta[]>([]);
+  const [metas, setMetas] = useState<ProjectMeta[] | null>(null);
+  const [drafts, setDrafts] = useState<DraftMeta[]>([]);
   const [listErr, setListErr] = useState<string | null>(null);
-  const [subj, setSubj] = useState<string>('');
-  const [q, setQ] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const mk = locale === 'mk';
 
   const refresh = () =>
-    listProjects()
-      .then((m) => {
+    Promise.all([listProjects(), listDrafts().catch(() => [] as DraftMeta[])])
+      .then(([m, d]) => {
         setMetas(m);
+        setDrafts(d);
         setListErr(null);
       })
-      .catch((e) => setListErr(e instanceof Error ? e.message : String(e)));
+      .catch((e) => {
+        setMetas([]);
+        setListErr(e instanceof Error ? e.message : String(e));
+      });
   useEffect(() => {
     void refresh();
   }, []);
 
-  const all = useMemo(() => [...LIBRARY.map((ex) => ({ ex, custom: false })), ...custom.map((ex) => ({ ex, custom: true }))], [custom]);
-  const shown = all.filter(({ ex }) => (!subj || ex.subject === subj) && (!q || `${tr(ex.title, 'mk')} ${tr(ex.title, 'en')} ${ex.number ?? ''} ${ex.topics.join(' ')}`.toLowerCase().includes(q.toLowerCase())));
+  const lessonOf = (id: string | undefined) => (id ? (LESSON_BY_ID[id] ?? findExercise(id, custom)) : null);
+  const unfinished = (metas ?? []).find((m) => {
+    const ex = lessonOf(m.lesson);
+    return !!ex && (m.done ?? 0) < ex.steps.length;
+  });
+  const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -147,8 +95,10 @@ export function Home() {
       for (const a of pending.attachments) await putAttachment({ id: newId('att'), exerciseId: pending.exercise.id, name: a.name, type: a.type, size: a.size, data: a.data, addedAt: new Date().toISOString() });
       await S().loadCustom();
       S().say(locale === 'mk' ? `Вежбата „${tr(pending.exercise.title, locale)}“ е увезена.` : `Lab “${tr(pending.exercise.title, locale)}” imported.`);
-      setSubj(pending.exercise.subject);
       setPending(null);
+      // the imported lab is shown where labs live: the library, filtered to its course
+      useStore.setState({ libSubject: pending.exercise.subject });
+      S().go('library');
     }
   };
 
@@ -159,26 +109,13 @@ export function Home() {
   };
 
   return (
-    <div className="home" data-testid="home">
-      <header className="home-head">
-        <div>
-          <h1>{t('app')}</h1>
-          <p className="muted">{locale === 'mk' ? 'Шеми, симулација, клупа NI ELVIS II+ и водени лабораториски вежби — локално, без интернет и без сметка.' : 'Schematics, simulation, an NI ELVIS II+ bench and guided labs — local, offline, no account.'}</p>
+    <div className="home dash" data-testid="home">
+      <AppHeader active="home" />
+      <main id="main" className="page dash-main">
+        <div className="dash-hero">
+          <Brand />
+          <p className="lede muted">{mk ? 'Шеми, симулација, клупа NI ELVIS II+ и водени вежби — локално, во овој прелистувач.' : 'Schematics, simulation, an NI ELVIS II+ bench and guided labs — locally, in this browser.'}</p>
         </div>
-        <div className="settings row">
-          <div className="seg" role="group" aria-label={t('language')}>
-            <button className={locale === 'mk' ? 'on' : ''} aria-pressed={locale === 'mk'} onClick={() => S().setLocale('mk')}>
-              МК
-            </button>
-            <button className={locale === 'en' ? 'on' : ''} aria-pressed={locale === 'en'} onClick={() => S().setLocale('en')}>
-              EN
-            </button>
-          </div>
-          <label className="small">
-            <input type="checkbox" checked={reducedMotion} onChange={(e) => S().set('reducedMotion', e.target.checked)} /> {t('reducedMotion')}
-          </label>
-        </div>
-      </header>
 
       {recovered.length || recoveryKept ? (
         <section className={`banner ${recovered.length ? 'ok' : 'warn'} recovered`} role="status" data-testid="recovered">
@@ -205,41 +142,50 @@ export function Home() {
         </section>
       ) : null}
 
-      <section className="start" aria-labelledby="h-start">
-        <h2 id="h-start">{t('start')}</h2>
-        <div className="start-grid">
-          <button className="startcard" onClick={() => S().newProject('2d')} data-testid="new-2d">
-            <b>{t('newSchematic')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Цртање шема, DC/AC/временска/логичка анализа, графици и дијагноза' : 'Draw a schematic; DC/AC/transient/logic analysis, plots and diagnosis'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().newProject('bench', 'ni-elvis-2plus')} data-testid="new-ni">
-            <b>NI ELVIS II+</b>
-            <span className="muted small">{locale === 'mk' ? 'Плоча за прототипови: VPS, FGEN, DMM, осцилоскоп, DIO, LED0–7' : 'Prototyping board: VPS, FGEN, DMM, scope, DIO, LED0–7'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().newProject('bench', 'breadboard-830')} data-testid="new-classic">
-            <b>{locale === 'mk' ? 'Класична клупа (Е1)' : 'Classic bench (E1)'}</b>
-            <span className="muted small">{locale === 'mk' ? 'Прототипна плоча 830, двојно напојување, генератор, осцилоскоп, DMM; Arduino/Pico модули' : 'Breadboard 830, dual supply, generator, scope, DMM; Arduino/Pico modules'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().newProject('bench', 'breadboard-830-split')} data-testid="new-split">
-            <b>{tr(BOARDS['breadboard-830-split'].title, locale)}</b>
-            <span className="muted small">{tr(BOARDS['breadboard-830-split'].notes, locale)}</span>
-          </button>
-          <label className="startcard file" data-testid="import">
-            <b>{t('importFile')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Проект (.feitlab.json) или вежба (.feitex.json); прво се прикажува содржината' : 'Project (.feitlab.json) or lab (.feitex.json); the contents are shown first'}</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => {
-                void onFile(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-          </label>
-        </div>
-      </section>
+        <div className="dash-grid">
+          <PdfImport onDone={() => void refresh()} />
 
-      {pending ? (
+          <div className="dash-side">
+            {unfinished && unfinishedEx ? (
+              <section className="card resume" aria-labelledby="h-resume" data-testid="resume-card">
+                <h2 id="h-resume">{mk ? 'Продолжи каде што застана' : 'Continue where you left off'}</h2>
+                <p>
+                  <b>{tr(unfinishedEx.title, locale)}</b>
+                </p>
+                <p className="muted small">
+                  {unfinishedEx.number ?? unfinishedEx.subject} · {mk ? 'чекор' : 'step'} {Math.min((unfinished.done ?? 0) + 1, unfinishedEx.steps.length)} {mk ? 'од' : 'of'} {unfinishedEx.steps.length} · {when(unfinished.updatedAt, locale)}
+                </p>
+                <button className="primary" data-testid="resume-last" onClick={() => void loadProject(unfinished.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
+                  {t('resume')}
+                </button>
+              </section>
+            ) : null}
+
+            <section className="card start" aria-labelledby="h-start">
+              <h2 id="h-start">{mk ? 'Нова работна површина' : 'New workspace'}</h2>
+              <div className="start-list">
+                <button className="startrow" onClick={() => S().newProject('2d')} data-testid="new-2d">
+                  <b>{t('newSchematic')}</b>
+                  <span className="muted small">{mk ? 'Шема и анализа: DC, AC, временска, логичка' : 'Schematic and analysis: DC, AC, transient, logic'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().newProject('bench', 'ni-elvis-2plus')} data-testid="new-ni">
+                  <b>NI ELVIS II+</b>
+                  <span className="muted small">{mk ? 'VPS, FGEN, DMM, осцилоскоп, DIO, LED0–7' : 'VPS, FGEN, DMM, scope, DIO, LED0–7'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().newProject('bench', 'breadboard-830')} data-testid="new-classic">
+                  <b>{mk ? 'Протоборд со инструменти' : 'Breadboard with instruments'}</b>
+                  <span className="muted small">{mk ? 'Напојување, генератор, осцилоскоп, DMM; Arduino/Pico' : 'Supply, generator, scope, DMM; Arduino/Pico'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().newProject('bench', 'breadboard-830-split')} data-testid="new-split">
+                  <b>{tr(BOARDS['breadboard-830-split'].title, locale)}</b>
+                  <span className="muted small">{tr(BOARDS['breadboard-830-split'].notes, locale)}</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {pending ? (
         <section className={`import-preview ${pending.kind === 'error' ? 'bad' : ''}`} role="dialog" aria-label={t('importFile')} data-testid="import-preview">
           <h3>{pending.name}</h3>
           {pending.kind === 'error' ? (
@@ -314,53 +260,73 @@ export function Home() {
         </section>
       ) : null}
 
-      <section className="courses" aria-labelledby="h-courses">
-        <h2 id="h-courses">{t('courses')}</h2>
-        <div className="filters row wrap">
-          <div className="seg" role="group" aria-label={t('allCourses')}>
-            <button className={!subj ? 'on' : ''} aria-pressed={!subj} onClick={() => setSubj('')}>
-              {t('allCourses')}
-            </button>
-            {SUBJECTS.map((s) => (
-              <button key={s} className={subj === s ? 'on' : ''} aria-pressed={subj === s} onClick={() => setSubj(s)} title={tr(SUBJECT_TITLES[s], locale)} data-testid={`subj-${s}`}>
-                {s}
-              </button>
-            ))}
+        <section className="card recent" aria-labelledby="h-recent">
+          <div className="card-head">
+            <h2 id="h-recent">{mk ? 'Неодамнешна работа' : 'Recent work'}</h2>
+            <label className="btn mini filepick" data-testid="import">
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                onChange={(e) => {
+                  void onFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              {mk ? 'Увези проект или вежба (.json)' : 'Import project or lab (.json)'}
+            </label>
           </div>
-          <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} />
-        </div>
-        {SUBJECTS.filter((s) => !subj || s === subj).map((s) => {
-          const items = shown.filter(({ ex }) => ex.subject === s);
-          if (!items.length) return null;
-          return (
-            <div key={s} className="subject">
-              <h3>
-                {s} — {tr(SUBJECT_TITLES[s], locale)} <span className="muted small">({items.length})</span>
-              </h3>
-              <ul className="lessons">
-                {items.map(({ ex, custom: c }) => (
-                  <LessonCard key={ex.id} ex={ex} metas={metas} custom={c} />
+          {listErr ? <p className="err">{listErr}</p> : null}
+          {metas && !metas.length && !drafts.length ? (
+            <p className="muted empty" data-testid="empty-recent">
+              {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
+            </p>
+          ) : null}
+          {drafts.length ? (
+            <>
+              <h3 className="sub">{mk ? 'Вежби од PDF (нацрти)' : 'Labs from PDF (drafts)'}</h3>
+              <ul className="recent-list drafts">
+                {drafts.slice(0, 12).map((d) => (
+                  <li key={d.id} data-testid="draft-item">
+                    <button className="linkish" onClick={() => S().openDraft(d.id)}>
+                      <b>{d.title}</b>
+                    </button>
+                    <span className="muted small">
+                      {d.name} · {when(d.updatedAt, locale)}
+                    </span>
+                    <span className={`badge ${d.exerciseId ? 'ok' : d.open ? 'warn' : ''}`}>{d.exerciseId ? (mk ? '✓ вежба создадена' : '✓ lab created') : d.open ? `⚠ ${d.open} ${mk ? 'за проверка' : 'to check'}` : mk ? 'подготвен' : 'ready'}</span>
+                    <span className="spacer" />
+                    {confirmDel === d.id ? (
+                      <>
+                        <button className="mini danger" onClick={() => void deleteDraft(d.id).then(() => (setConfirmDel(null), refresh()))}>
+                          {mk ? 'Да, избриши' : 'Yes, delete'}
+                        </button>
+                        <button className="mini" onClick={() => setConfirmDel(null)}>
+                          {t('cancel')}
+                        </button>
+                      </>
+                    ) : (
+                      <button className="mini" onClick={() => setConfirmDel(d.id)} aria-label={`${t('delete')}: ${d.title}`}>
+                        {t('delete')}
+                      </button>
+                    )}
+                  </li>
                 ))}
               </ul>
-            </div>
-          );
-        })}
-        {!shown.length ? <p className="muted">{locale === 'mk' ? 'Нема вежби за овој филтер.' : 'No labs match this filter.'}</p> : null}
-      </section>
-
-      <section className="recent" aria-labelledby="h-recent">
-        <h2 id="h-recent">{t('recent')}</h2>
-        {listErr ? <p className="err">{listErr}</p> : null}
-        {!metas.length ? <p className="muted">{t('noRecent')}</p> : null}
-        <ul className="recent-list">
+            </>
+          ) : null}
+          {metas?.length ? (
+            <>
+              {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
+              <ul className="recent-list">
           {metas.slice(0, 30).map((m) => (
             <li key={m.id} data-testid="recent-item">
               <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
                 <b>{m.title}</b>
               </button>
               <span className="muted small">
-                {new Date(m.updatedAt).toLocaleString(locale === 'mk' ? 'mk-MK' : 'en-GB')} · {m.board ? tr(BOARDS[m.board as keyof typeof BOARDS]?.title, locale) : '2D'}
-                {m.lesson ? ` · ${LESSON_BY_ID[m.lesson]?.number ?? m.lesson} (${m.done ?? 0}/${LESSON_BY_ID[m.lesson]?.steps.length ?? '?'})` : ''}
+                {when(m.updatedAt, locale)} · {m.board ? tr(BOARDS[m.board as keyof typeof BOARDS]?.title, locale) : '2D'}
+                {m.lesson ? ` · ${lessonOf(m.lesson)?.number ?? m.lesson} (${m.done ?? 0}/${lessonOf(m.lesson)?.steps.length ?? '?'})` : ''}
               </span>
               <span className="spacer" />
               <button className="mini" onClick={() => void exportMeta(m.id)}>
@@ -391,34 +357,37 @@ export function Home() {
             </li>
           ))}
         </ul>
-      </section>
+            </>
+          ) : null}
+        </section>
 
-      <section className="tools" aria-labelledby="h-tools">
-        <h2 id="h-tools">{locale === 'mk' ? 'Алатки' : 'Tools'}</h2>
-        <div className="start-grid">
-          <button className="startcard" onClick={() => S().go('intro')} data-testid="go-intro">
-            <b>{t('intro')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Прототипна плоча, VCC/GND, шема наспроти распоред, мерење' : 'Breadboard, VCC/GND, schematic vs layout, measuring'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().go('logic')} data-testid="go-logic">
-            <b>{t('logicTools')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Табела на вистинитост, Карноова мапа, Де Морган, само NAND' : 'Truth table, Karnaugh map, De Morgan, NAND-only'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().go('uncertainty')} data-testid="go-uncertainty">
-            <b>{t('uncertainty')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Тип А и тип Б, комбинирана и проширена неодреденост' : 'Type A and type B, combined and expanded uncertainty'}</span>
-          </button>
-          <button className="startcard" onClick={() => S().go('authoring')} data-testid="go-authoring">
-            <b>{t('authoring')}</b>
-            <span className="muted small">{locale === 'mk' ? 'Нова вежба од лабораториски лист: чекори, проверки, прилози' : 'A new lab from a sheet: steps, checks, attachments'}</span>
-          </button>
-        </div>
-      </section>
+        <section className="card tools" aria-labelledby="h-tools">
+          <h2 id="h-tools">{mk ? 'Алатки' : 'Tools'}</h2>
+          <div className="tool-links">
+            <button className="startrow" onClick={() => S().go('intro')} data-testid="go-intro">
+              <b>{t('intro')}</b>
+              <span className="muted small">{mk ? 'Прототипна плоча, VCC/GND, мерење' : 'Breadboard, VCC/GND, measuring'}</span>
+            </button>
+            <button className="startrow" onClick={() => S().go('logic')} data-testid="go-logic">
+              <b>{t('logicTools')}</b>
+              <span className="muted small">{mk ? 'Табела, Карноова мапа, само NAND' : 'Truth table, K-map, NAND-only'}</span>
+            </button>
+            <button className="startrow" onClick={() => S().go('uncertainty')} data-testid="go-uncertainty">
+              <b>{t('uncertainty')}</b>
+              <span className="muted small">{mk ? 'Тип А и Б, проширена неодреденост' : 'Type A and B, expanded uncertainty'}</span>
+            </button>
+            <button className="startrow" onClick={() => S().go('authoring')} data-testid="go-authoring">
+              <b>{t('authoring')}</b>
+              <span className="muted small">{mk ? 'Вежба рачно: чекори, проверки, прилози' : 'A lab by hand: steps, checks, attachments'}</span>
+            </button>
+          </div>
+        </section>
+      </main>
 
       <footer className="home-foot muted small">
-        {locale === 'mk'
-          ? `Верзија ${APP_VERSION}. Работи локално во прелистувачот; проектите се зачувуваат во овој прелистувач (IndexedDB). Панелите на инструментите се оригинални и го следат текот на работа на NI ELVISmx; не е потребен софтвер од National Instruments. NI ELVIS е заштитен знак на National Instruments.`
-          : `Version ${APP_VERSION}. Runs locally in the browser; projects are stored in this browser (IndexedDB). The instrument panels are original and follow the NI ELVISmx workflow; no National Instruments software is required. NI ELVIS is a trademark of National Instruments.`}
+        {mk
+          ? `Верзија ${APP_VERSION}. Работи локално во прелистувачот; проектите, нацртите и PDF-упатствата се зачувуваат само во овој прелистувач (IndexedDB). Панелите на инструментите се оригинални и го следат текот на работа на NI ELVISmx; не е потребен софтвер од National Instruments. NI ELVIS е заштитен знак на National Instruments.`
+          : `Version ${APP_VERSION}. Runs locally in the browser; projects, drafts and PDF handouts are stored only in this browser (IndexedDB). The instrument panels are original and follow the NI ELVISmx workflow; no National Instruments software is required. NI ELVIS is a trademark of National Instruments.`}
       </footer>
     </div>
   );

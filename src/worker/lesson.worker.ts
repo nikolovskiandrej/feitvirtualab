@@ -1,24 +1,12 @@
 // Lesson worker: step evaluation, demonstrations, table records and reference solutions run off the main thread,
 // through the same simulation entry point as every other analysis.
 import { runAnalysis } from '../sim/run';
-import { completeStep, demoStep, evaluateStep, recordRow, startWork, newProgress, EvalEnv } from '../lessons/session';
-import type { Check } from '../lessons/schema';
-import type { RunKind } from '../sim/run';
-import type { SelfTestStep } from './lessonTypes';
+import { demoStep, evaluateStep, recordRow, startWork, newProgress, EvalEnv } from '../lessons/session';
+import { selfTest } from '../lessons/selftest';
+import { calibrate } from '../handout/calibrate';
 import type { LessonReq, LessonRes } from './lessonTypes';
 
 const env: EvalEnv = { sim: (r) => runAnalysis({ reqId: 0, ...r }) };
-
-function ranKind(c: Check | undefined): RunKind | null {
-  if (!c) return null;
-  if (c.kind === 'ran') return c.analysis;
-  if (c.kind === 'all' || c.kind === 'any') for (const x of c.checks) {
-    const k = ranKind(x);
-    if (k) return k;
-  }
-  if (c.kind === 'not') return ranKind(c.check);
-  return null;
-}
 
 self.onmessage = (e: MessageEvent<LessonReq>) => {
   const q = e.data;
@@ -51,30 +39,12 @@ self.onmessage = (e: MessageEvent<LessonReq>) => {
         res = { id: q.id, ok: true, op: 'reference', works };
         break;
       }
-      case 'selftest': {
-        let work = startWork(q.ex);
-        let prog = newProgress(q.ex, 'demo');
-        const steps: SelfTestStep[] = [];
-        for (let i = 0; i < q.ex.steps.length; i++) {
-          const st = q.ex.steps[i];
-          const base = { id: st.id, hasDemo: !!st.demo?.length, hasCheck: !!st.check };
-          try {
-            const d = demoStep(q.ex, { ...prog, step: i }, work, env, i);
-            work = d.work;
-            prog = d.progress;
-            const rk = ranKind(st.check);
-            const lastRun = rk ? { kind: rk, docId: work.doc.id, revision: q.ex.workspace === 'bench' && work.bench ? work.bench.revision : work.doc.revision } : null;
-            const r = evaluateStep(q.ex, { ...prog, step: i }, work, { ...env, lastRun }, i);
-            const bad = [...r.outcomes.filter((o) => !o.ok).map((o) => o.detail), ...r.regressions.map((g) => ({ mk: `регресија во ${g.step.id}: ${g.outcome.detail.mk}`, en: `regression in ${g.step.id}: ${g.outcome.detail.en}` }))];
-            steps.push({ ...base, ok: r.ok, detail: r.ok ? { mk: r.outcomes.map((o) => o.detail.mk).join('; '), en: r.outcomes.map((o) => o.detail.en).join('; ') } : { mk: bad.map((x) => x.mk).join(' | '), en: bad.map((x) => x.en).join(' | ') } });
-            prog = completeStep(q.ex, { ...prog, step: i }, r);
-          } catch (err) {
-            const m = err instanceof Error ? err.message : String(err);
-            steps.push({ ...base, ok: false, detail: { mk: `Демонстрацијата не може да се изврши: ${m}`, en: `The demonstration cannot run: ${m}` } });
-            break;
-          }
-        }
-        res = { id: q.id, ok: true, op: 'selftest', steps };
+      case 'selftest':
+        res = { id: q.id, ok: true, op: 'selftest', steps: selfTest(q.ex, env) };
+        break;
+      case 'calibrate': {
+        const c = calibrate(q.blueprint, env);
+        res = { id: q.id, ok: true, op: 'calibrate', exercise: c.exercise, problems: c.problems, steps: c.problems.length ? [] : selfTest(c.exercise, env) };
         break;
       }
     }

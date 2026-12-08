@@ -1,11 +1,31 @@
 // Local persistence in IndexedDB (no server, no account). Stores: projects, exercises (authored or
-// imported labs), attachments (local reference files for authoring) and settings.
+// imported labs), attachments (local reference files for authoring), settings and (v2) drafts of labs
+// being made from handout PDFs (the PDF itself, its extracted text and the reviewed fields).
 // Writes are whole-record puts inside a transaction, so a failed save never leaves a half-written project.
 import type { Project } from './project';
 import { migrateProject } from './project';
+import type { Extracted } from '../handout/types';
+import type { DraftSpec } from '../handout/spec';
 
 const DB_NAME = 'feit-virtual-lab';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+
+/** a lab being made from a handout PDF */
+export interface DraftRec {
+  id: string;
+  /** file name of the handout */
+  name: string;
+  size: number;
+  pdf: Blob;
+  createdAt: string;
+  updatedAt: string;
+  extracted: Extracted;
+  spec: DraftSpec;
+  /** the exercise made from it (kept in sync when the draft is saved again) */
+  exerciseId?: string;
+  range?: [number, number];
+}
+export type DraftMeta = Pick<DraftRec, 'id' | 'name' | 'updatedAt' | 'exerciseId'> & { title: string; template: string; open: number };
 
 export interface AttachmentRec {
   id: string;
@@ -50,8 +70,17 @@ export function openDb(): Promise<IDBDatabase> {
         s.createIndex('byExercise', 'exerciseId');
       }
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      // version 2: drafts of labs made from handout PDFs
+      if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // another tab upgrading the schema must not be blocked by this connection
+      req.result.onversionchange = () => {
+        req.result.close();
+        dbp = null;
+      };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('database upgrade blocked by another tab'));
   });
@@ -142,4 +171,30 @@ export async function getSetting<T>(key: string): Promise<T | undefined> {
 
 export async function setSetting(key: string, value: unknown): Promise<void> {
   await tx('settings', 'readwrite', (s) => s.put(value, key));
+}
+
+// ───────────── drafts (PDF → exercise) ─────────────
+
+export async function putDraft(d: DraftRec): Promise<void> {
+  await tx('drafts', 'readwrite', (s) => s.put(d), 'strict');
+}
+export async function getDraft(id: string): Promise<DraftRec | undefined> {
+  return tx<DraftRec>('drafts', 'readonly', (s) => s.get(id) as IDBRequest<DraftRec>);
+}
+export async function deleteDraft(id: string): Promise<void> {
+  await tx('drafts', 'readwrite', (s) => s.delete(id));
+}
+export async function listDrafts(): Promise<DraftMeta[]> {
+  const all = (await tx<DraftRec[]>('drafts', 'readonly', (s) => s.getAll() as IDBRequest<DraftRec[]>)) ?? [];
+  return all
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      updatedAt: d.updatedAt,
+      exerciseId: d.exerciseId,
+      title: String(d.spec.fields.find((f) => f.key === 'meta.title')?.value ?? d.name),
+      template: d.spec.template,
+      open: d.spec.fields.filter((f) => f.status === 'review' || f.status === 'missing').length,
+    }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

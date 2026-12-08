@@ -445,7 +445,9 @@ export function Schematic({ readOnlyDoc }: { readOnlyDoc?: CircuitDoc }) {
       if (res.kind === 'phasor') {
         const c = res.v[n.name];
         if (!c) continue;
-        text = `${formatEng(cabs(c), 'V', 3)}∠${cargDeg(c).toFixed(1)}°`;
+        // the same magnitude the phasor table shows (peak or RMS), marked as such
+        const rmsTag = !!shown.analysis?.phasor?.rms;
+        text = `${formatEng(cabs(c) * (rmsTag ? Math.SQRT1_2 : 1), 'V', 3)} ${rmsTag ? 'RMS' : locale === 'mk' ? 'врв.' : 'pk'}∠${cargDeg(c).toFixed(1)}°`;
       } else if (res.kind === 'digital') {
         const L = res.final[n.name];
         if (L === undefined) continue;

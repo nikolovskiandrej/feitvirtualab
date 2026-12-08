@@ -2,7 +2,7 @@
 // library clicks, clicks on board holes and schematic grid points (converted from model coordinates with the SVG
 // screen transform), Inspector fields, instrument controls and the lesson panel buttons. No store or worker is
 // called directly from a test.
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { BOARDS, holeIndex, type BoardId } from '../../src/bench/boards';
 import { terminalsOf } from '../../src/bench/benchdoc';
 import { pinOrder } from '../../src/ui/bench/benchEdit';
@@ -318,8 +318,15 @@ export async function waitFresh(page: Page, timeout = 90_000): Promise<void> {
 
 // ───────────── lessons ─────────────
 
-export async function startLesson(page: Page, id: string, mode: 'practice' | 'demo' = 'practice'): Promise<void> {
+/** the lab library (built-in and imported labs), reached from the dashboard navigation */
+export async function openLibrary(page: Page): Promise<void> {
   await openHome(page);
+  await page.getByTestId('nav-library').click();
+  await expect(page.getByTestId('library')).toBeVisible();
+}
+
+export async function startLesson(page: Page, id: string, mode: 'practice' | 'demo' = 'practice'): Promise<void> {
+  await openLibrary(page);
   await page.getByTestId(`${mode}-${id}`).click();
   await expect(page.getByTestId('lesson-panel')).toBeVisible();
   resetRoute();
@@ -644,3 +651,34 @@ export async function plotSpan(plot: Locator): Promise<{ x0: number; x1: number 
   const box = (await plot.locator('canvas').boundingBox())!;
   return { x0: 62, x1: box.width - 12 };
 }
+
+// ───────────── handout PDFs ─────────────
+
+/** every request that would leave this machine fails (and is recorded by watchPage) */
+export async function offline(ctx: BrowserContext): Promise<void> {
+  await ctx.route('**/*', (r) => {
+    const u = new URL(r.request().url());
+    return /^https?:$/.test(u.protocol) && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ? r.abort('internetdisconnected') : r.continue();
+  });
+}
+
+export async function storedExercises(page: Page): Promise<Exercise[]> {
+  return page.evaluate(
+    () =>
+      new Promise<Exercise[]>((res, rej) => {
+        const r = indexedDB.open('feit-virtual-lab');
+        r.onsuccess = () => {
+          const g = r.result.transaction('exercises').objectStore('exercises').getAll();
+          g.onsuccess = () => res(g.result as Exercise[]);
+          g.onerror = () => rej(g.error);
+        };
+        r.onerror = () => rej(r.error);
+      }),
+  );
+}
+
+export async function importPdf(page: Page, path: string): Promise<void> {
+  await page.getByTestId('pdf-input').setInputFiles(path);
+  await expect(page.getByTestId('pdf-done').or(page.getByTestId('pdf-error'))).toBeVisible({ timeout: 120_000 });
+}
+

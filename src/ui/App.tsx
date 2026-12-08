@@ -17,12 +17,15 @@ import { APP_VERSION } from '../version';
 import * as E from './schematic/edit';
 import * as B from './bench/benchEdit';
 import type { RunKind } from '../sim/run';
+import { startRouting } from './route';
 
 const Bench3D = lazy(() => import('./bench/Bench3D'));
 const Authoring = lazy(() => import('./tools/Authoring'));
 const LogicTools = lazy(() => import('./tools/LogicTools'));
 const Uncertainty = lazy(() => import('./tools/Uncertainty'));
 const Intro = lazy(() => import('./tools/Intro'));
+const Labs = lazy(() => import('./Labs'));
+const Review = lazy(() => import('./import/Review'));
 
 type Locale = 'mk' | 'en';
 
@@ -393,6 +396,7 @@ export function App() {
   const announce = useStore((s) => s.announce);
   const reducedMotion = useStore((s) => s.reducedMotion);
   const locale = useStore((s) => s.locale);
+  const routing = useStore((s) => s.routing);
 
   // global shortcuts (the canvas views handle their own keys)
   useEffect(() => {
@@ -443,6 +447,8 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('reduced-motion', reducedMotion);
   }, [reducedMotion]);
+  // address bar ↔ screen (library, drafts, tools; direct links to projects and labs)
+  useEffect(() => startRouting(), []);
   useEffect(() => {
     document.title = t('app');
   }, [locale]);
@@ -452,8 +458,14 @@ export function App() {
       <a className="skip" href="#main">
         {locale === 'mk' ? 'Прескокни до работната површина' : 'Skip to the workspace'}
       </a>
-      {screen === 'work' && project ? (
+      {routing && screen !== 'work' ? (
+        <div className="loading" role="status">
+          {locale === 'mk' ? 'Се отвора…' : 'Opening…'}
+        </div>
+      ) : screen === 'work' && project ? (
         <Workbench />
+      ) : screen === 'library' || screen === 'review' ? (
+        <Suspense fallback={<div className="loading">…</div>}>{screen === 'library' ? <Labs /> : <Review />}</Suspense>
       ) : screen === 'home' || !['authoring', 'logic', 'uncertainty', 'intro'].includes(screen) ? (
         <Home />
       ) : (

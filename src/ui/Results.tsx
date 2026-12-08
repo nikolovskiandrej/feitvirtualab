@@ -1,6 +1,6 @@
 // Bottom panel: plots (transient / sweep / Bode / phasors / logic timing), measurements, diagnosis (What / Why /
 // Next) and the truth table of a logic schematic. All values come from the current analysis result.
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { AnalysisResult, TranRes, AcRes, PhasorRes, DigitalRes, SweepRes, OpRes } from '../sim/run';
 import { buildNetlist } from '../circuit/netlist';
 import type { CircuitDoc } from '../circuit/doc';
@@ -17,6 +17,7 @@ import { benchToCircuit } from '../bench/benchdoc';
 import { COMPONENT_BY_TYPE } from '../catalog/components';
 import { BenchInstruments } from './instruments/Instruments';
 import { MeasList, Rich, Tex } from './Rich';
+import { csub, labelText, layoutPhasors, PhQuantity } from './phasorGeom';
 
 const PAL = ['#e6a700', '#00a3b4', '#d81b60', '#43a047', '#5e35b1', '#f4511e'];
 
@@ -93,88 +94,119 @@ function BodePlots({ doc, res }: { doc: CircuitDoc; res: AcRes }) {
   );
 }
 
+/** phasor colours: dark enough for their labels on the plot background */
+const PH_PAL = ['#9a5b00', '#00727d', '#c2185b', '#2e7d32', '#5e35b1', '#bf360c', '#1565c0', '#6d4c41'];
+
 export function PhasorDiagram({ doc, res }: { doc: CircuitDoc; res: PhasorRes }) {
   const locale = useStore((s) => s.locale);
   const rmsMode = doc.analysis.phasor.rms;
-  const k = rmsMode ? 1 / Math.SQRT2 : 1;
-  const nets = useMemo(() => {
-    const names = new Set<string>();
-    for (const l of doc.labels) if (res.v[l.name]) names.add(l.name);
+  const mk = locale === 'mk';
+  const qs = useMemo(() => {
+    const out: PhQuantity[] = [];
+    const seen = new Set<string>();
     const nl = buildNetlist(doc);
+    // probes first: a differential probe reads its point against its reference
     for (const p of doc.probes) {
       const n = nl.netAt(p.at);
-      if (n && res.v[n]) names.add(n);
+      if (!n || !res.v[n]) continue;
+      const r = p.ref ? nl.netAt(p.ref) : '0';
+      if (!r || !res.v[r]) continue;
+      const key = r === '0' ? `V(${n})` : `V(${n},${r})`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ key, kind: 'V', label: p.name && p.name !== n ? `${p.name}` : key, z: csub(res.v[n], res.v[r]) });
     }
-    if (!names.size) Object.keys(res.v).slice(0, 6).forEach((n) => names.add(n));
-    return [...names].filter((n) => n !== '0').slice(0, 8);
+    for (const l of doc.labels) {
+      const key = `V(${l.name})`;
+      if (!res.v[l.name] || l.name === '0' || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ key, kind: 'V', label: key, z: res.v[l.name] });
+    }
+    if (!out.length)
+      Object.keys(res.v)
+        .filter((n) => n !== '0')
+        .slice(0, 6)
+        .forEach((n) => out.push({ key: `V(${n})`, kind: 'V', label: `V(${n})`, z: res.v[n] }));
+    const volts = out.slice(0, 8);
+    const currents = doc.parts
+      .filter((p) => ['resistor', 'capacitor', 'inductor', 'vsrc', 'isrc'].includes(p.type))
+      .map((p) => ({ ref: p.ref, i: res.i[p.id]?.['1'] ?? res.i[p.id]?.['+'] ?? res.i[p.id]?.to }))
+      .filter((x): x is { ref: string; i: Cx } => !!x.i)
+      .slice(0, 6)
+      .map((c) => ({ key: `I(${c.ref})`, kind: 'I' as const, label: `I(${c.ref})`, z: c.i }));
+    return [...volts, ...currents];
   }, [doc, res]);
-  const currents = doc.parts
-    .filter((p) => ['resistor', 'capacitor', 'inductor', 'vsrc', 'isrc'].includes(p.type))
-    .map((p) => ({ ref: p.ref, i: res.i[p.id]?.['1'] ?? res.i[p.id]?.['+'] ?? res.i[p.id]?.to }))
-    .filter((x): x is { ref: string; i: Cx } => !!x.i);
-  const vmaxA = Math.max(1e-12, ...nets.map((n) => cabs(res.v[n])));
-  const R = 90;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const R = 96;
+  const L = layoutPhasors(qs, { rms: rmsMode, radius: R });
+  const unitMode = rmsMode ? 'RMS' : mk ? 'врвна вредност' : 'peak';
+  const colour = (k: number) => PH_PAL[k % PH_PAL.length];
+  const hasI = L.vectors.some((v) => v.kind === 'I');
   return (
-    <div className="phasor">
-      <svg viewBox="-110 -110 220 220" width={240} height={240} role="img" aria-label={locale === 'mk' ? 'Фазорски дијаграм на напоните' : 'Voltage phasor diagram'}>
+    <div className="phasor" data-testid="phasor">
+      <svg
+        className="phasor-svg"
+        viewBox={`${-L.half} ${-L.half} ${2 * L.half} ${2 * L.half}`}
+        role="img"
+        aria-label={`${mk ? 'Фазорски дијаграм' : 'Phasor diagram'} (${unitMode}); ${mk ? 'круг' : 'circle'} = ${formatEng(L.vScale, 'V', 3)}${hasI ? `, ${formatEng(L.iScale, 'A', 3)}` : ''}`}
+        data-vscale={L.vScale}
+        data-iscale={L.iScale}
+        data-radius={R}
+      >
+        <defs>
+          {L.vectors.map((v, k) => (
+            <marker key={v.key} id={`ph-arrow-${uid}-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill={colour(k)} />
+            </marker>
+          ))}
+        </defs>
         <circle cx={0} cy={0} r={R} fill="none" stroke="var(--plotgrid)" />
-        <line x1={-R - 10} y1={0} x2={R + 10} y2={0} stroke="var(--plotgrid)" />
-        <line x1={0} y1={-R - 10} x2={0} y2={R + 10} stroke="var(--plotgrid)" />
-        <text x={R + 6} y={-4} fontSize={9} fill="var(--muted)">
-          Re
-        </text>
-        <text x={4} y={-R - 2} fontSize={9} fill="var(--muted)">
-          Im
-        </text>
-        {nets.map((n, i) => {
-          const v = res.v[n];
-          const x = (v.re / vmaxA) * R;
-          const y = (-v.im / vmaxA) * R;
-          const c = PAL[i % PAL.length];
-          return (
-            <g key={n}>
-              <line x1={0} y1={0} x2={x} y2={y} stroke={c} strokeWidth={2} markerEnd="url(#arrowI)" />
-              <text x={x * 1.08} y={y * 1.08} fontSize={9} fill={c}>
-                {n}
-              </text>
-            </g>
-          );
-        })}
+        <circle cx={0} cy={0} r={R / 2} fill="none" stroke="var(--plotgrid)" strokeDasharray="2 3" />
+        <line x1={-R - 12} y1={0} x2={R + 12} y2={0} stroke="var(--grid)" />
+        <line x1={0} y1={-R - 12} x2={0} y2={R + 12} stroke="var(--grid)" />
+        {L.axes.map((a) => (
+          <text key={a.text} x={a.x} y={a.y} fontSize={L.fontSize} fill="var(--muted)" textAnchor={a.anchor} dominantBaseline="middle" className="ph-axis">
+            {a.text}
+          </text>
+        ))}
+        {L.vectors.map((v, k) => (
+          <g key={v.key} data-q={v.key} data-kind={v.kind} data-x={v.x.toFixed(3)} data-y={v.y.toFixed(3)} data-mag={v.mag} data-deg={v.deg.toFixed(3)} data-zero={v.zero ? '1' : '0'}>
+            {v.zero ? (
+              <circle cx={0} cy={0} r={3} fill={colour(k)} />
+            ) : (
+              <line x1={0} y1={0} x2={v.x} y2={v.y} stroke={colour(k)} strokeWidth={v.kind === 'I' ? 1.6 : 2.2} strokeDasharray={v.kind === 'I' ? '5 3' : undefined} markerEnd={`url(#ph-arrow-${uid}-${k})`} />
+            )}
+            <text x={v.lx} y={v.ly} fontSize={L.fontSize} fill={colour(k)} textAnchor={v.anchor} dominantBaseline="middle" className="ph-label">
+              {labelText(v)}
+            </text>
+          </g>
+        ))}
       </svg>
+      <p className="muted small ph-scale" data-testid="phasor-scale">
+        {mk ? 'Круг' : 'Circle'}: {formatEng(L.vScale, 'V', 3)}
+        {hasI ? ` · ${formatEng(L.iScale, 'A', 3)} (${mk ? 'струи — испрекинато' : 'currents — dashed'})` : ''} · {unitMode}
+      </p>
       <table className="kv">
         <thead>
           <tr>
-            <th>{locale === 'mk' ? 'Величина' : 'Quantity'}</th>
-            <th>{rmsMode ? 'RMS' : locale === 'mk' ? 'Врвна' : 'Peak'}</th>
+            <th>{mk ? 'Величина' : 'Quantity'}</th>
+            <th>{rmsMode ? 'RMS' : mk ? 'Врвна' : 'Peak'}</th>
             <th>
               <Tex tex="\angle" plain="∠" />
             </th>
           </tr>
         </thead>
         <tbody>
-          {nets.map((n) => (
-            <tr key={n}>
-              <th data-key={`V(${n})`}>
-                <Rich text={`V(${n})`} />
+          {L.vectors.map((v) => (
+            <tr key={v.key}>
+              <th data-key={v.key}>
+                <Rich text={v.label === v.key ? v.key : `${v.label} = ${v.key}`} />
               </th>
               <td>
-                <Rich text={formatEng(cabs(res.v[n]) * k, 'V', 4)} />
+                <Rich text={formatEng(v.mag, v.kind === 'V' ? 'V' : 'A', 4)} />
               </td>
               <td>
-                <Rich text={`${cargDeg(res.v[n]).toFixed(2)}°`} />
-              </td>
-            </tr>
-          ))}
-          {currents.map((c) => (
-            <tr key={c.ref}>
-              <th data-key={`I(${c.ref})`}>
-                <Rich text={`I(${c.ref})`} />
-              </th>
-              <td>
-                <Rich text={formatEng(cabs(c.i) * k, 'A', 4)} />
-              </td>
-              <td>
-                <Rich text={`${cargDeg(c.i).toFixed(2)}°`} />
+                <Rich text={v.zero ? '—' : `${v.deg.toFixed(2)}°`} />
               </td>
             </tr>
           ))}
@@ -182,7 +214,7 @@ export function PhasorDiagram({ doc, res }: { doc: CircuitDoc; res: PhasorRes })
       </table>
       <p className="muted small">
         <Rich text={`f = ${formatEng(res.freq, 'Hz', 4)}. `} />
-        <Rich text={locale === 'mk' ? 'Референца: синусна функција (фаза 0° = sin ωt). Струјата е во изводот 1 / + на елементот.' : 'Reference: sine (0° = sin ωt). Current flows into pin 1 / + of the element.'} />
+        <Rich text={mk ? 'Референца: синусна функција (фаза 0° = sin ωt), агол во (−180°, 180°]. Струјата е во изводот 1 / + на елементот; диференцијална сонда покажува V(точка) − V(референца).' : 'Reference: sine (0° = sin ωt), angle in (−180°, 180°]. Current flows into pin 1 / + of the element; a differential probe shows V(point) − V(reference).'} />
       </p>
     </div>
   );

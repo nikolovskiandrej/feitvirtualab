@@ -77,13 +77,15 @@ test('J6 — MEP: loaded and ideal DMM readings, recorded results, uncertainty w
     to: uncIdx,
     onStep: async (_i, step) => {
       if (step.id === 'mep-read') {
-        expect(parseShown((await lcd.textContent()) ?? '')).toBeCloseTo(vLoaded, 3); // on the meter symbol
+        // on the meter symbol, once the background recalculation after the last change has been drawn
+        await expect.poll(async () => parseShown((await lcd.textContent()) ?? '')).toBeCloseTo(vLoaded, 3);
         await page.getByTestId('tab-meas').click();
         const meter = (await page.locator('.results table.kv th', { hasText: /\(DCV\)$/ }).first().innerText()).trim();
         const row = await measRow(page, meter);
         expect(parseShown(row)).toBeCloseTo(vLoaded, 4); // 4.7619 V in the measurements table
       }
-      if (step.id === 'mep-ideal') expect(parseShown((await lcd.textContent()) ?? '')).toBeCloseTo(5, 3);
+      // the check simulates on its own; the meter symbol follows when the automatic recalculation arrives
+      if (step.id === 'mep-ideal') await expect.poll(async () => parseShown((await lcd.textContent()) ?? '')).toBeCloseTo(5, 3);
     },
   });
   const step = ex.steps[uncIdx];

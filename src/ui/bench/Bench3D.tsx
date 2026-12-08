@@ -16,12 +16,13 @@ import { ledLevel, segmentsLit } from '../results';
 import { lessonTargetsBench } from '../lessons/targets';
 import { benchClick, benchToolHint, deleteBenchSelection, endpointInfo, placementPreview, toggleSwitch } from './benchActions';
 import { resistorBands, Cables } from './BoardView';
+import { arduinoUno, bnc, BOARD_TOP, BREADBOARD_T, boardTexture, contactShadow, environment, picoModule, resistorBodyGeometry, TABLE_GENERIC, tableMaterial, unoHeaderTop, wireEnd, workstation, terminalStrip } from './models3d';
 
 type Locale = 'mk' | 'en';
 type V3 = THREE.Vector3;
 
 const DECK_TOP = 0;
-const BOARD_T = 1.6;
+const BOARD_T = BOARD_TOP;
 
 interface Ctx {
   renderer: THREE.WebGLRenderer;
@@ -82,64 +83,6 @@ function sprite(c: Ctx, bin: Array<{ dispose(): void }>, text: string, at: V3, h
   return s;
 }
 
-/** the board's top surface: zones, bus lines, holes and silkscreen labels drawn once into a texture */
-function boardTexture(board: BoardDef, maxAniso: number): { tex: THREE.CanvasTexture; scale: number } {
-  const scale = Math.min(12, 3800 / Math.max(board.w + 4, board.h + 4));
-  const cv = document.createElement('canvas');
-  cv.width = Math.ceil((board.w + 4) * scale);
-  cv.height = Math.ceil((board.h + 4) * scale);
-  const g = cv.getContext('2d')!;
-  const X = (x: number) => (x + 2) * scale;
-  g.fillStyle = board.builtIn ? '#ebe6d8' : '#f6f5f0';
-  g.fillRect(0, 0, cv.width, cv.height);
-  for (const z of board.zones) {
-    g.fillStyle = z.kind === 'breadboard' ? '#fbfbf7' : z.kind === 'strip' ? '#dedbd2' : z.kind === 'leds' ? '#3b3b3b' : '#e6e6e6';
-    g.strokeStyle = '#b9b5aa';
-    g.lineWidth = 0.25 * scale;
-    g.beginPath();
-    g.roundRect(X(z.x), X(z.y), z.w * scale, z.h * scale, 0.8 * scale);
-    g.fill();
-    g.stroke();
-    if (z.label && z.kind === 'strip') {
-      g.fillStyle = '#334';
-      g.font = `bold ${1.6 * scale}px sans-serif`;
-      g.textAlign = 'center';
-      g.fillText(z.label, X(z.x + z.w / 2), X(z.y - 0.8));
-    }
-  }
-  // bus strip lines
-  const byGroup = new Map<string, HoleDef[]>();
-  for (const h of board.holes) {
-    const gd = board.groups[h.group];
-    if (gd?.kind !== 'bus') continue;
-    if (!byGroup.has(gd.id)) byGroup.set(gd.id, []);
-    byGroup.get(gd.id)!.push(h);
-  }
-  for (const [gid, hs] of byGroup) {
-    const gd = board.groups[gid];
-    const left = /:0(:|$)/.test(gid);
-    g.strokeStyle = gd.tint === 'red' ? '#d32f2f' : '#1565c0';
-    g.lineWidth = 0.3 * scale;
-    g.beginPath();
-    const x = hs[0].x + (left ? -1.35 : 1.35);
-    g.moveTo(X(x), X(Math.min(...hs.map((h) => h.y)) - 0.8));
-    g.lineTo(X(x), X(Math.max(...hs.map((h) => h.y)) + 0.8));
-    g.stroke();
-  }
-  g.fillStyle = '#4a4a4a';
-  for (const h of board.holes) g.fillRect(X(h.x - 0.42), X(h.y - 0.42), 0.84 * scale, 0.84 * scale);
-  g.fillStyle = '#26323f';
-  for (const l of board.labels) {
-    g.font = `${(l.size ?? 1.6) * scale}px sans-serif`;
-    g.textAlign = l.anchor === 'middle' ? 'center' : l.anchor === 'end' ? 'right' : 'left';
-    g.fillText(l.text, X(l.x), X(l.y));
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return { tex, scale };
-}
-
 function haloTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
@@ -193,7 +136,7 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
     case 'inductor': {
       const L = Math.min(Math.max(span - 1.6, 2.4), 6.4);
       const h = 1.6;
-      const body = new THREE.CylinderGeometry(1.05, 1.05, L, 16);
+      const body = pkg.kind === 'axial' && pkg.body === 'resistor' ? resistorBodyGeometry(L) : new THREE.CylinderGeometry(1.05, 1.05, L, 16);
       bin.push(body);
       const color = pkg.kind === 'inductor' ? '#2e7d32' : pkg.body === 'resistor' ? '#d9c3a0' : pkg.body === 'zener' ? '#e0a96d' : '#222222';
       const m = new THREE.Mesh(body, mat(c, color));
@@ -536,6 +479,14 @@ export default function Bench3D() {
     return list;
   }, [bench, board, holeMap]);
 
+  /** height of an endpoint: board sockets at the board surface, instrument terminals on the deck, the Uno's header
+   *  sockets on top of its headers. Drawing, overlay rings and picking all use it, so they coincide. */
+  const endpointY = (id: string): number => (id.startsWith('T:') ? DECK_TOP + 4 : isModulePin(id) ? unoHeaderTop(!!board?.builtIn) : DECK_TOP + BOARD_T);
+  /** an off-board module pin `M:<module>:<pin>`; the 830 board's own holes are `M:<col><row>` (block M) */
+  function isModulePin(id: string): boolean {
+    return !holeMap.has(id) && /^M:[^:]+:./.test(id);
+  }
+
   const requestRender = () => {
     const c = ctx.current;
     if (!c || c.frame) return;
@@ -574,9 +525,19 @@ export default function Bench3D() {
     const W = Math.max(1, el.clientWidth);
     const H = Math.max(1, el.clientHeight);
     const wrap = mount.current?.parentElement;
-    const hgt = (e: Element | null | undefined) => (e as HTMLElement | null)?.offsetHeight ?? 0;
-    const above = Math.min(H * 0.3, hgt(wrap?.querySelector('.canvas-hud.top')) + 12);
-    const below = Math.min(H * 0.25, Math.max(hgt(wrap?.querySelector('.canvas-hud.bottom')), hgt(wrap?.closest('.canvas')?.querySelector('.collapsers'))) + 12);
+    // the bands the overlays cover, measured from the view's top and bottom edges (the read-out may sit above the
+    // panel buttons on a narrow view)
+    const wr = el.getBoundingClientRect();
+    const fromTop = (e: Element | null | undefined) => {
+      const r = (e as HTMLElement | null)?.getBoundingClientRect();
+      return r && r.height ? r.bottom - wr.top : 0;
+    };
+    const fromBottom = (e: Element | null | undefined) => {
+      const r = (e as HTMLElement | null)?.getBoundingClientRect();
+      return r && r.height ? wr.bottom - r.top : 0;
+    };
+    const above = Math.min(H * 0.3, fromTop(wrap?.querySelector('.canvas-hud.top')) + 12);
+    const below = Math.min(H * 0.25, Math.max(fromBottom(wrap?.querySelector('.canvas-hud.bottom')), fromBottom(wrap?.closest('.canvas')?.querySelector('.collapsers'))) + 12);
     const yTop = 1 - (2 * above) / H;
     const yBot = -1 + (2 * below) / H;
     const xLim = 1 - 24 / W;
@@ -641,15 +602,22 @@ export default function Bench3D() {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(el.clientWidth, el.clientHeight);
-    renderer.setClearColor('#30363d');
+    renderer.setClearColor('#26313e');
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.0;
     el.appendChild(renderer.domElement);
     renderer.domElement.setAttribute('data-testid', 'bench3d-canvas');
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, el.clientWidth / Math.max(1, el.clientHeight), 1, 6000);
-    scene.add(new THREE.HemisphereLight('#ffffff', '#40444a', 1.4));
-    const dl = new THREE.DirectionalLight('#ffffff', 1.6);
+    // light: a generated studio environment for soft reflections, a key light from the upper left and a fill
+    const envBin = environment(renderer, scene);
+    scene.add(new THREE.HemisphereLight('#ffffff', '#3a3f47', 0.55));
+    const dl = new THREE.DirectionalLight('#fff6ea', 1.35);
     dl.position.set(-120, 300, 180);
     scene.add(dl);
+    const fill = new THREE.DirectionalLight('#dfe9ff', 0.35);
+    fill.position.set(220, 140, -160);
+    scene.add(fill);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
     controls.maxPolarAngle = Math.PI * 0.47;
@@ -683,8 +651,20 @@ export default function Bench3D() {
     renderer.domElement.addEventListener('webglcontextrestored', onRestored);
     const onFit = () => resetView(false);
     window.addEventListener('feit:fit', onFit);
+    // an exact camera (position p, target t) for side-by-side comparisons and tests
+    const onCamera = (e: Event) => {
+      const d = (e as CustomEvent<{ p: number[]; t: number[] }>).detail;
+      if (!d?.p || !d?.t) return;
+      camera.position.fromArray(d.p);
+      controls.target.fromArray(d.t);
+      controls.update();
+      requestRender();
+    };
+    window.addEventListener('feit:camera', onCamera);
     return () => {
       window.removeEventListener('feit:fit', onFit);
+      window.removeEventListener('feit:camera', onCamera);
+      envBin.forEach((d) => d.dispose());
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       ro.disconnect();
@@ -713,21 +693,20 @@ export default function Bench3D() {
     // table
     const tg = new THREE.PlaneGeometry(4000, 4000);
     bin.push(tg);
-    const table = new THREE.Mesh(tg, mat(c, '#5b4b3a', { rough: 0.9 }));
+    const tableY = ni ? -62 : TABLE_GENERIC;
+    const table = new THREE.Mesh(tg, tableMaterial(bin));
     table.rotation.x = -Math.PI / 2;
-    table.position.y = ni ? -62 : -0.05;
+    table.position.y = tableY;
     c.stat.add(table);
+    const M = (color: string, o: Parameters<typeof mat>[2] = {}) => mat(c, color, o);
     if (ni) {
-      // workstation deck (original simplified enclosure)
+      // workstation (original simplified enclosure): rounded body, light deck plate, dark bay around the board
       const x0 = -52;
       const x1 = board.w + (hasUno ? 92 : 34);
       const z0 = -16;
       const z1 = board.h + 40;
-      const dg = new THREE.BoxGeometry(x1 - x0, 62, z1 - z0);
-      bin.push(dg);
-      const deck = new THREE.Mesh(dg, [mat(c, '#25303c'), mat(c, '#25303c'), mat(c, '#c3c7cc', { rough: 0.8 }), mat(c, '#25303c'), mat(c, '#2c3846'), mat(c, '#25303c')]);
-      deck.position.set((x0 + x1) / 2, DECK_TOP - 31, (z0 + z1) / 2);
-      c.stat.add(deck);
+      c.stat.add(contactShadow(bin, x1 - x0, z1 - z0, new THREE.Vector3((x0 + x1) / 2, tableY + 0.05, (z0 + z1) / 2), 0.6, 18));
+      c.stat.add(workstation(bin, M, x0, x1, z0, z1, 62, board));
       c.stat.add(sprite(c, bin, 'NI ELVIS II+', new THREE.Vector3((x0 + x1) / 2, DECK_TOP + 4, z1 - 8), 6, '#e9eef3', 'rgba(37,48,60,0.95)'));
       // prototyping-board power switch and workstation power switch (clickable)
       const sw = (id: string, label: string, at: V3, on: boolean) => {
@@ -755,28 +734,33 @@ export default function Bench3D() {
         ['FGEN_BNC', 'FGEN', 108],
       ];
       for (const [id, label, z] of bncs) {
-        const g1 = new THREE.CylinderGeometry(2.6, 2.6, 5, 20);
-        const g2 = new THREE.CylinderGeometry(1, 1, 5.4, 12);
-        bin.push(g1, g2);
-        const m1 = new THREE.Mesh(g1, mat(c, '#c0c0c0', { metal: 0.85, rough: 0.3 }));
-        m1.position.set(-30, DECK_TOP + 2.5, z);
-        m1.userData.control = `cable.${id}`;
-        const m2 = new THREE.Mesh(g2, mat(c, '#222'));
-        m2.position.set(-30, DECK_TOP + 2.7, z);
-        m2.userData.control = `cable.${id}`;
-        c.stat.add(m1, m2);
+        const j = bnc(bin, M);
+        j.position.set(-30, DECK_TOP, z);
+        j.userData.control = `cable.${id}`;
+        c.stat.add(j);
         const to = bench!.cables.find((x) => x.from === id)?.to;
         c.stat.add(sprite(c, bin, `${label}${to ? ` → ${to}` : ''}`, new THREE.Vector3(-30, DECK_TOP + 8, z + 5), 2.6, '#111'));
+      }
+    } else {
+      // a stand-alone breadboard on the table: its soft shadow; the instruments' jacks on a terminal strip beside it
+      c.stat.add(contactShadow(bin, board.w + 4, board.h + 4, new THREE.Vector3(board.w / 2, tableY + 0.05, board.h / 2), 0.5, 8));
+      const tms = terminalsOf(board);
+      if (tms.length) {
+        const xs = tms.map((t) => t.x);
+        const zs = tms.map((t) => t.y);
+        c.stat.add(terminalStrip(bin, M, Math.min(...xs) - 22, Math.max(...xs) + 5, Math.min(...zs) - 7, Math.max(...zs) + 7, tableY));
       }
     }
     // board slab with the generated top texture
     const { tex } = boardTexture(board, c.renderer.capabilities.getMaxAnisotropy());
-    const bg = new THREE.BoxGeometry(board.w + 4, BOARD_T, board.h + 4);
-    const topM = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+    // the NI prototyping board is a PCB on the deck; a breadboard is an 8.5 mm block standing on the table
+    const thick = ni ? BOARD_T : BREADBOARD_T;
+    const bg = new THREE.BoxGeometry(board.w + 4, thick, board.h + 4);
+    const topM = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78 });
     bin.push(tex, bg, topM);
-    const edge = mat(c, ni ? '#d9d3c2' : '#e8e8e2');
+    const edge = mat(c, ni ? '#d6cfba' : '#ebe9e1', { rough: 0.7 });
     const slab = new THREE.Mesh(bg, [edge, edge, topM, edge, edge, edge]);
-    slab.position.set(board.w / 2, DECK_TOP + BOARD_T / 2, board.h / 2);
+    slab.position.set(board.w / 2, DECK_TOP + BOARD_T - thick / 2, board.h / 2);
     c.stat.add(slab);
     // instrument terminals (banana jacks / binding posts)
     for (const tm of terminalsOf(board)) {
@@ -815,7 +799,7 @@ export default function Bench3D() {
     const P3 = (id: string): V3 | null => {
       const q = B.endpointPos(bench, id, holeMap);
       if (!q) return null;
-      return new THREE.Vector3(q.x, id.startsWith('T:') ? DECK_TOP + 4 : id.startsWith('M:') ? DECK_TOP + 3 : c.top, q.y);
+      return new THREE.Vector3(q.x, endpointY(id), q.y);
     };
     for (const p of bench.parts) {
       const P: Record<string, V3> = {};
@@ -845,45 +829,34 @@ export default function Bench3D() {
       if (!a || !b) continue;
       const L = a.distanceTo(b);
       const h = Math.min(16, 2.5 + 0.12 * L);
-      const curve = new THREE.CatmullRomCurve3([a.clone(), new THREE.Vector3(a.x, a.y + h * 0.7, a.z), new THREE.Vector3((a.x + b.x) / 2, Math.max(a.y, b.y) + h, (a.z + b.z) / 2), new THREE.Vector3(b.x, b.y + h * 0.7, b.z), b.clone()]);
-      const geo = new THREE.TubeGeometry(curve, Math.max(16, Math.min(64, Math.round(L))), sel.wire === w.id ? 0.55 : 0.38, 8, false);
+      // the arc keeps its control points (apex 2.5 + 0.12·L above the higher end, at most 16 mm); the insulation
+      // starts 1 mm above each socket, where the tinned end goes down into it
+      const STRIP = 1;
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(a.x, a.y + STRIP, a.z), new THREE.Vector3(a.x, a.y + h * 0.7, a.z), new THREE.Vector3((a.x + b.x) / 2, Math.max(a.y, b.y) + h, (a.z + b.z) / 2), new THREE.Vector3(b.x, b.y + h * 0.7, b.z), new THREE.Vector3(b.x, b.y + STRIP, b.z)]);
+      const geo = new THREE.TubeGeometry(curve, Math.max(16, Math.min(64, Math.round(L))), sel.wire === w.id ? 0.55 : 0.42, 10, false);
       bin.push(geo);
-      const m = new THREE.Mesh(geo, mat(c, w.color, { rough: 0.45, emissive: sel.wire === w.id ? '#00b0ff' : undefined, ei: sel.wire === w.id ? 0.5 : 0 }));
+      const m = new THREE.Mesh(geo, mat(c, w.color, { rough: 0.38, emissive: sel.wire === w.id ? '#00b0ff' : undefined, ei: sel.wire === w.id ? 0.5 : 0 }));
       m.userData.wireId = w.id;
       c.dyn.add(m);
+      for (const e of [a, b]) {
+        const end = wireEnd(bin, (col, o) => mat(c, col, o), e, 2.2, STRIP + 0.2);
+        end.userData.wireId = w.id;
+        c.dyn.add(end);
+      }
     }
-    // modules
+    // modules: the Pico stands in the board on its pins; the Uno lies beside it with its header sockets on top
+    const M = (color: string, o: Parameters<typeof mat>[2] = {}) => mat(c, color, o);
     for (const m of bench.modules) {
-      const def = MODULES[m.module];
       if (m.module === 'pico') {
         const holes = m.at ? picoHoles(board, m.at) : null;
-        if (!holes) continue;
-        const p1 = holeMap.get(holes['1'])!;
-        const p40 = holeMap.get(holes['40'])!;
-        const p20 = holeMap.get(holes['20'])!;
-        const g = new THREE.BoxGeometry(p40.x - p1.x + 4, 1.2, p20.y - p1.y + 6);
-        bin.push(g);
-        const pm = new THREE.Mesh(g, mat(c, '#1b5e20'));
-        pm.position.set((p1.x + p40.x) / 2, c.top + 4, (p1.y + p20.y) / 2 - 1);
-        c.dyn.add(pm);
-        c.dyn.add(sprite(c, bin, 'Raspberry Pi Pico', new THREE.Vector3((p1.x + p40.x) / 2, c.top + 7, (p1.y + p20.y) / 2), 2.6, '#fff', 'rgba(27,94,32,0.9)'));
+        const g = holes ? picoModule(bin, M, holes, holeMap, c.top) : null;
+        if (g) c.dyn.add(g);
         continue;
       }
+      const def = MODULES[m.module];
       const o = B.moduleOrigin(bench, m.module);
-      const g = new THREE.BoxGeometry(def.w + 4, 1.6, def.h + 4);
-      bin.push(g);
-      const um = new THREE.Mesh(g, mat(c, '#00838f'));
-      um.position.set(o.x + def.w / 2, DECK_TOP + 1.5, o.y + def.h / 2);
-      c.dyn.add(um);
-      for (const p of def.pins) {
-        const io = m.io[p.fn];
-        const hg = new THREE.BoxGeometry(2.4, 2.4, 2.4);
-        bin.push(hg);
-        const hm = new THREE.Mesh(hg, mat(c, io?.mode === 'out' && io.value ? '#ff5252' : '#1b1b1b', { emissive: io?.mode === 'out' && io.value ? '#ff1744' : undefined, ei: io?.mode === 'out' && io.value ? 0.8 : 0 }));
-        hm.position.set(o.x + p.x, DECK_TOP + 3, o.y + p.y);
-        c.dyn.add(hm);
-      }
-      c.dyn.add(sprite(c, bin, 'Arduino Uno R3 — virtual I/O', new THREE.Vector3(o.x + def.w / 2, DECK_TOP + 6, o.y + def.h / 2), 3, '#fff', 'rgba(0,96,100,0.9)'));
+      const high = new Set(def.pins.filter((p) => m.io[p.fn]?.mode === 'out' && !!m.io[p.fn]?.value).map((p) => p.id));
+      c.dyn.add(arduinoUno(bin, M, o, board.builtIn, high));
     }
     // NI user LEDs
     if (board.builtIn) {
@@ -944,7 +917,7 @@ export default function Bench3D() {
       const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
       bin.push(g, m);
       const mesh = new THREE.Mesh(g, m);
-      mesh.position.set(q.x, (id.startsWith('T:') ? DECK_TOP + 4.2 : y) + h, q.y);
+      mesh.position.set(q.x, (id.startsWith('T:') ? DECK_TOP + 4.2 : isModulePin(id) ? endpointY(id) + 0.06 : y) + h, q.y);
       mesh.renderOrder = 3;
       c.over.add(mesh);
     };
@@ -1024,18 +997,23 @@ export default function Bench3D() {
       }
       if (h.object.type === 'Mesh' && !(h.object as THREE.Mesh).userData.partId) break;
     }
-    const pt = new THREE.Vector3();
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -c.top);
+    // the endpoint nearest to the pointer's ray, each taken at its own height (a board socket, a deck terminal, a
+    // header socket on top of the Uno): what is under the pointer on screen is what gets picked
     let hole: string | null = null;
-    if (rc.ray.intersectPlane(plane, pt)) {
-      const dist = c.camera.position.distanceTo(pt);
-      let bd = Math.max(1.4, dist * 0.012) ** 2;
-      for (const ep of endpoints) {
-        const d = (ep.x - pt.x) ** 2 + (ep.y - pt.z) ** 2;
-        if (d < bd) {
-          bd = d;
-          hole = ep.id;
-        }
+    let bd = Infinity;
+    const O = rc.ray.origin;
+    const Dv = rc.ray.direction;
+    for (const ep of endpoints) {
+      const vx = ep.x - O.x;
+      const vy = endpointY(ep.id) - O.y;
+      const vz = ep.y - O.z;
+      const t = vx * Dv.x + vy * Dv.y + vz * Dv.z;
+      if (t <= 0) continue;
+      const d2 = vx * vx + vy * vy + vz * vz - t * t;
+      const r = Math.max(1.2, t * 0.0105);
+      if (d2 < r * r && d2 < bd) {
+        bd = d2;
+        hole = ep.id;
       }
     }
     return { hole, obj };

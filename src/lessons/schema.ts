@@ -24,6 +24,29 @@ export interface SourceRef {
   /** page / figure / table / section */
   loc?: string;
   note?: Tr;
+  /** the source travels with the exercise as this attachment (file name), e.g. an imported handout PDF */
+  attachment?: string;
+}
+
+/** a place in a source document: page (1-based) and an optional highlight (fractions of the page, top-left) */
+export interface PageRef {
+  /** SourceRef id */
+  src: string;
+  page: number;
+  rect?: [number, number, number, number];
+  /** the text at that place, as printed */
+  quote?: string;
+}
+
+/** how an exercise was made when it was not written by hand */
+export interface Origin {
+  kind: 'pdf-import';
+  /** handout file name */
+  file: string;
+  template: string;
+  at: string;
+  /** fields the student confirmed or changed in the review (key → value) */
+  reviewed?: Record<string, string | number | boolean | null>;
 }
 
 /** condition on a part parameter (numbers accept engineering notation in the part) */
@@ -203,6 +226,8 @@ export interface Step {
   evidence?: string[];
   /** formula card id (src/learn/formulas.ts) */
   formula?: string;
+  /** where the step comes from in the source document (shown as “стр. N”) */
+  refs?: PageRef[];
 }
 
 export interface SetupSpec {
@@ -244,9 +269,20 @@ export interface Exercise {
   fidelity?: Tr;
   /** estimated minutes */
   minutes?: number;
+  origin?: Origin;
 }
 
 // ───────────── validation ─────────────
+
+function isPageRef(r: unknown): boolean {
+  if (typeof r !== 'object' || r === null) return false;
+  const x = r as Record<string, unknown>;
+  if (typeof x.src !== 'string' || x.src.length > 60) return false;
+  if (typeof x.page !== 'number' || !Number.isInteger(x.page) || x.page < 1 || x.page > 2000) return false;
+  if (x.rect !== undefined && !(Array.isArray(x.rect) && x.rect.length === 4 && x.rect.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) return false;
+  if (x.quote !== undefined && !(typeof x.quote === 'string' && x.quote.length <= 400)) return false;
+  return true;
+}
 
 const LIM = { id: 80, text: 4000, steps: 300, roles: 200, checks: 2000, actions: 600, depth: 8, questions: 200, tables: 40, rows: 256 };
 const SUBJECTS = new Set(['OET', 'OEK', 'E1', 'MEP', 'LD', 'DIE', 'E2']);
@@ -478,7 +514,12 @@ export function validateExercise(raw: unknown): ExerciseValidation {
     }
     if (s.questions !== undefined && !(Array.isArray(s.questions) && s.questions.every((q: unknown) => questions.has(q as string)))) err.push(`${w}: questions`);
     if (s.table !== undefined && !tables.has(s.table)) err.push(`${w}: table`);
+    if (s.refs !== undefined && !(Array.isArray(s.refs) && s.refs.length <= 12 && s.refs.every(isPageRef))) err.push(`${w}: refs`);
   });
+  raw.sources.forEach((s: any, k: number) => {
+    if (isObj(s) && s.attachment !== undefined && !isStr(s.attachment, 200)) err.push(`sources[${k}]: attachment`);
+  });
+  if (raw.origin !== undefined && !(isObj(raw.origin) && raw.origin.kind === 'pdf-import' && isStr(raw.origin.file, 300) && isStr(raw.origin.template, 40) && isStr(raw.origin.at, 40))) err.push('origin');
   if (actions > LIM.actions) err.push('too many demo actions');
   if (raw.setup !== undefined) {
     if (!isObj(raw.setup)) err.push('setup');

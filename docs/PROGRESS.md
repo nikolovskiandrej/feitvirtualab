@@ -459,3 +459,150 @@ Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што �
 2. G-04 pinouts: compare with the manufacturers' PDFs, update `src/catalog/chips.ts`, then
    `npx vitest run tests/unit/chips.test.ts`.
 3. Other browsers: add a Firefox project to `playwright.config.ts`, then `npm run e2e`.
+
+---
+
+## Session 2026-12-08 — dashboard, visual system, 3D realism, phasors, PDF → exercise → guide
+
+Task: `FEIT Virtual Lab — Dashboard, visual redesign, 3D realism, phasors, and PDF-guided labs` (pasted brief).
+Scratch (outside the project): `/tmp/claude-1000/s/899027932547/scratchpad/` (baseline shots, OCR probes, fixtures).
+
+### Phase 0 — baseline (2026-12-08 13:40–13:55)
+- Git: `main` = `origin/main` = `a115556`, clean tree. **Pushing `main` deploys to Vercel** → nothing is pushed in
+  this session unless the owner asks.
+- Materials: 13 PDFs now (new: `Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br6.pdf`, 3 p., shift registers
+  74LS164 + CD4017, added 2026-12-07 17:14, not in the library and not in the 12-file SHA-256 baseline).
+  All PDFs have a text layer (Word 2016 / PrimoPDF); none is scanned.
+- `npm run typecheck` ✔ 0 errors; `npx vitest run` ✔ 252/252 (23 files, 2.9 s).
+- Dev server `npx vite --port 5173`: HTTP 200. Baseline screenshots `$SCRATCH/shots/baseline/*.png`
+  (`node $SCRATCH/shots/baseline.mjs http://localhost:5173/ <out>`): home 1440×900 and 360×640, oek-rc phasor,
+  NI ELVIS / 830 board and 3D, empty 2D. No console errors.
+- Located: favicon `public/favicon.svg` (32×32 rounded blue square `#0b5cad` + white waveform stroke path → suitable for
+  SVG stroke animation); home `src/ui/Home.tsx` (course grid with „Покажи ми“ on the first screen); no URL routing
+  (screen state in `src/ui/store.ts`); styles `src/ui/styles.css` (2533 lines, CSS variables); authoring
+  `src/ui/tools/Authoring.tsx` (attachments shown in an iframe, no PDF parsing; numbered-line splitter for pasted text);
+  schema `src/lessons/schema.ts` (`feit-vlab.exercise` v1); import/export `src/storage/exerciseFile.ts`;
+  storage `src/storage/db.ts` (IndexedDB v1: projects, exercises, attachments, settings); guide `src/ui/lessons/
+  LessonPanel.tsx` + `src/lessons/{session,checks,actions}.ts` + lesson worker; 3D `src/ui/bench/Bench3D.tsx`;
+  boards/pin maps `src/bench/boards.ts`, `src/bench/benchdoc.ts`; phasor solver `src/sim/phasor.ts`, renderer
+  `PhasorDiagram` in `src/ui/Results.tsx`, schematic value tags in `src/ui/schematic/Schematic.tsx`.
+- Existing failures affecting this work (observed, not yet fixed):
+  1. Phasor: the schematic value tags print **peak** magnitudes (`1.00 V∠0.0°`, `707 mV∠-45.0°`) while the phasor
+     table in its default RMS mode prints `707.1 mV`, `500.0 mV` for the same nodes — no peak/RMS label on the tags.
+  2. Phasor diagram arrowheads borrow the schematic's current marker `#arrowI` (magenta, defined in another SVG) instead
+     of the vector colour; the `IN` label collides with the `Re` axis label; differential probes (`probe.ref`) are
+     ignored by the diagram and table (node-to-ground phasor shown).
+- Dependencies added (exact pins): `pdfjs-dist@6.5.438` (text layer + page rendering), `tesseract.js@7.0.0`,
+  `tesseract.js-core@7.0.0`, `@tesseract.js-data/mkd@1.0.0`, `@tesseract.js-data/eng@1.0.0` (local OCR).
+  OCR probe (Node, `$SCRATCH/ocr/ocr.cjs`, LV6 p.1 at 200 dpi, mkd+eng best_int): 1.7 s, confidence 79; Cyrillic text
+  good, subscripted values garbled (`R,=3Kk3`, `КЕ Т000`, `100pF`) → such fields must be flagged for review.
+
+### Phase 1 — PDF → exercise core (2026-12-08 14:00–14:40) — done, unit-tested on the real handouts
+- New `src/handout/`: `pdf.ts` (pdf.js text layer, limits 40 MiB / 60 pages, Macedonian error codes for empty /
+  not-PDF / encrypted / damaged / unreadable / too many pages / cancelled / no text; abort = cancel), `text.ts` (line
+  assembly by baseline, subscripts glued, Symbol-font repairs `220W`→`220Ω` recorded as notes, PUA bullets),
+  `analyze.ts` (course/lab/title, environment with evidence, ICs → catalog, values, generator settings, truth tables,
+  Boolean expressions with allowed ICs, measured/computed quantities with formulas, tasks with page/rect sources),
+  `spec.ts` (reviewable fields: value + status ok/review/missing/confirmed/edited + reason + source page),
+  `formula.ts` (safe evaluator), `build/{synth,ld,e1,common}.ts` (NI ELVIS logic lab: placement, supply, DIO,
+  logic-table checks, record tables, generator/scope; E1 BJT bias + CE amplifier on the 830 board),
+  `build.ts` (missing-field explanations, stable id `pdf-<subj>-<n>-<hash>`, `origin`, validation),
+  `calibrate.ts` (expected DMM/scope readings and computed answers taken from the simulator running each “Покажи ми”).
+- Schema: `PageRef`/`Step.refs` (page + normalized rect + quote), `Exercise.origin`, `SourceRef.attachment`.
+- `src/lessons/selftest.ts` shared by the lesson worker (`selftest`, new `calibrate` op) and the unit tests.
+- IndexedDB v2: `drafts` store (PDF blob + extracted text + reviewed spec); `onversionchange` closes old tabs' handle.
+- Results (`npx vitest run tests/unit/handout-build.test.ts`): LD-1 → 24-step NI ELVIS lesson, every demo passes its
+  check (gate table with/without LED load, NAND-only `(A'·B')'`, `(A+B)·C` from CD4071+CD4069 with DIO logic table,
+  square/triangle through a NAND on AI0/AI1); LV6 → DMM VCC/VC/VE/VB = 12 / 8.055 / 0.395 / 1.068 V, computed
+  VCE…β answered from the handout formulas (VBE typo flagged and corrected); LV7 → Av = −9.34 (19.4 dB).
+  Full unit suite: 254 passed, 2 skipped (dump/peek helpers).
+
+### Phase 2 — dashboard, local PDF pipeline in the browser, review, guide sources (2026-12-08 14:40–15:10)
+- Local assets: a Vite plugin (`vite.config.ts`, `VENDOR`) serves/emits pdf.js standard fonts, CMaps and wasm under
+  `vendor/pdfjs/`, the tesseract worker + LSTM cores (SIMD and plain) under `vendor/ocr/core/` and `mkd`/`eng`
+  `best_int` traineddata under `vendor/ocr/lang/`; the production CSP (`script-src 'self'`, `connect-src 'self'`) is
+  unchanged. `src/handout/browser.ts` (lazy pdf.js), `ocr.ts` (lazy tesseract, cancel = terminate), `importer.ts`
+  (size/page limits, page range, OCR only for pages without text, OCR fields flagged “провери” with confidence).
+- Dashboard `src/ui/Home.tsx`: `Brand` (favicon mark drawn once per browser session, `sessionStorage vl.brand-intro`,
+  reduced motion → complete), PDF import first (`PdfImport.tsx`: picker + drop zone, stages, progress, cancel, retry
+  only for retryable errors, lab choice for multi-lab files), resume last attempt, new workspace (2D / NI ELVIS /
+  classic / split), recent projects and drafts, JSON import, tools. Built-in labs moved to `#/library` (`Labs.tsx`).
+  Hash routes (`src/ui/route.ts`): `#/library`, `#/draft/<id>`, `#/tools/<tool>`, direct `#/project/<id>`,
+  `#/lab/<id>` (open without the dashboard; unknown id → message + dashboard).
+- Review `src/ui/import/Review.tsx`: every field with status chip, source page preview with highlighted rectangle,
+  confirm/edit, saved on every change (in order), JSON export with the PDF, “Отвори вежба” calibrates in the lesson
+  worker and runs the self-test before storing; missing fields listed with jump links.
+- Guide: `SourceRefs.tsx` chips „стр. N“ open the handout page in a dialog; „Зошто?“ in failed-check feedback now
+  uses only diagnosis findings about the failing part/net (no “board off” before the power step).
+- LD builder: the VPS step rejects SUPPLY+ and GROUND on the same rail (`notConn`), found by J13.
+- Fixtures `tests/fixtures/handouts/` (made by `tests/fixtures/make-handouts.mjs`): LD variant, E1 variant, scanned
+  E1 (image only), not-a-PDF, empty, damaged, encrypted.
+- E2E (fresh production build): J12 dashboard 4/4 ✓, J14 E1 PDF labs 3/3 ✓ (LV6 DMM 12 / 8.055 / 0.395 / 1.069 V;
+  variant 15 / 10.56 / 0.668 / 1.324 V; scanned → OCR, cancel, retry, R1 = 47k flagged for review), J13 LD-1 PDF →
+  lab: fixed two test errors and one real defect (draft autosave debounce lost the last edit on reload → each commit
+  saved immediately); rerun pending at the time of writing (see Phase 3 entry).
+
+### Phase 3 — phasors (2026-12-08 15:10–16:30) — done
+- `src/ui/phasorGeom.ts` (pure geometry, unit-tested) + `PhasorDiagram` in `src/ui/Results.tsx` rewritten:
+  sine reference (0° = sin ωt), angles wrapped to (−180°, 180°], −0 → 0; screen y = −Im; one scale for all voltages
+  and one for all currents (1/2/2.5/5/10 steps, legend `data-testid="phasor-scale"` with the circle values), equal
+  axes (square viewBox, `preserveAspectRatio` default); each diagram owns its arrowheads (`useId`); probes first
+  (differential probe `V(at) − V(ref)`), then labelled nets; currents dashed; zero vector → dot + “= 0”; labels placed
+  longest arrow first, clear of the axis captions, other labels and arrow shafts; the drawing grows to contain them.
+- Peak/RMS stated everywhere: schematic tags `707 mV RMS∠0.0°` / `1.00 V врв.∠0.0°`; table and legend say which.
+- Tests: `tests/unit/phasor-geom.test.ts` 11/11 (wrapping, quadrants, reversed polarity +180°, zero vector, label
+  placement, resistive divider in phase and RC at fc = 0.707∠−45° from the real solver);
+  `tests/e2e/j15-phasor-diagram.spec.ts` ✓ (on-screen direction and length vs table and scale, equal axes, no label
+  overlap or cut-off, RMS/peak tags, Bode f(−3 dB) = 1 kHz, 360 × 640).
+- J13 rerun ✓ after the LD builder fix (SUPPLY+/GND short rejected, reversed chip supply rejected, correction).
+
+### Phase 4 — visual system (2026-12-08 16:30–18:00) — done
+- Navy/graphite workbench shell (toolbar), shared tokens; `--ok` darkened to `#17703a` (4.44 → AA); checkboxes and
+  swatches ≥ 24 px (44 px on coarse pointers); narrow grids `minmax(0, 1fr)` (the phone review page no longer shifts).
+- `tests/e2e/j16-visual-system.spec.ts` (new) measures, at 1440×900, 1024×768 and 360×640 (reduced motion): WCAG AA
+  contrast of every text against its composited background, page overflow, sideways scroll containers, target size
+  ≥ 24 px, focus ring ≥ 3:1, no running animation — on dashboard, library, PDF review, lesson, 2D, NI 3D, NI board.
+  Last two findings fixed in Phase 5: the 3D mouse hint was cut off (now wraps; above the panel buttons when the view
+  is narrow, container query on `.canvas-wrap`) and the scope card was wider than the tablet panel (canvas scales with
+  its 5:4 proportions, drawn at 400 × 320). Result: 0 issues on all 21 screen/size pairs.
+
+### Phase 5 — 3D bench (2026-12-08 18:00–19:50) — done
+- `src/ui/bench/models3d.ts` (new): wood table, contact shadows (no shadow maps), PMREM room environment, NI ELVIS II+
+  enclosure + deck + bay, breadboard as an 8.5 mm block with a texture drawn from the board definition (recessed
+  sockets, bus stripes, labels), Arduino Uno R3 (PCB with silkscreen pin names, female headers whose tops are the pin
+  endpoints, USB-B, DC jack, DIP ATmega), Raspberry Pi Pico standing in its holes (castellated pads, RP2040, USB,
+  BOOTSEL), BNCs, lathe resistor bodies, tinned wire ends, a graphite terminal strip under the classic bench's jacks.
+  Every socket is placed from the same board/module coordinates as the flat view.
+- Picking is height-aware: the endpoint nearest the pointer ray at its own height (board socket, deck terminal, Uno
+  header top). Drawing, overlay rings and picking share one `endpointY`.
+- Defects found and fixed while verifying: (1) the 830 board's own holes are `M:<col><row>` and were taken for module
+  pins (`M:<module>:<pin>`) → drawn and picked 3.1 mm too high; J17 caught it (picks `M:a21` for `M:a20` with the bug
+  put back, negative control run); `holeExists` had the same prefix test. (2) React duplicate-key warning in the
+  placement ghost when the pointer stays on the hole just picked (J9) → the hole is shown once, as rejected.
+- Tests: J9 ✓ (NI: hover/click at camera-projected targets, wire apex, reopen, DMM); `tests/e2e/j17-modules-3d.spec.ts`
+  (new) ✓: on the 830 board and on NI ELVIS, Uno sockets (both headers), holes beside the Pico, rails and terminals
+  hovered in the oblique and top views at targets computed from the reported camera; wires drawn in 3D keep their
+  endpoints (flat view, after reopening); Uno 5V → row 20 reads 5.000 V, Pico 3V3(OUT)/VBUS in h34/h30 → 3.300 V /
+  5.000 V.
+- Before/after with the same camera (old build from `git archive HEAD` on port 5174 framed each scene; the new build
+  was given exactly that camera via `window` event `feit:camera`; position, target, fov, surface and canvas size
+  identical): `docs/evidence/3d/{ni-empty,ni-divider-uno,bb830-empty,bb830-uno-pico}.jpg`.
+
+### Phase 6 — release checks, commit, push (2026-12-08 19:45–)
+- `npm run typecheck` ✔; `npm test` ✔ 270 passed, 2 skipped (27 files); `npm run build` ✔; `npm run coverage:check`
+  ✔; `npm run materials:selftest` 7/7; `npm run materials:verify`: 12/12 identical + 1 added by the owner (LD ЛВ6,
+  2026-12-07 16:55), nothing written to `materijali/`.
+- Full `npm run e2e` (53 tests, fresh production build on port 4173) started 19:50: J1–J5, J7–J11 (ld-1, ld-2 so far)
+  ✓; J6 ✘ at a one-shot read of the meter symbol right after the check passed (4.762 V shown, 5.000 V a moment
+  later: the check simulates on its own, the automatic recalculation arrives after it; the same test at HEAD).
+  Fixed in the test: both meter reads poll until the drawn value settles.
+- Version 0.2.0. Committed on `release/0.2.0`, fast-forwarded `main`, pushed (Vercel deploys `main`) while the full
+  run continued, at the owner's request.
+
+### NEXT (exact)
+1. Wait for the full run: `/tmp/claude-1000/s/899027932547/scratchpad/e2e-full.log` (or rerun `npm run e2e` with no
+   server on 4173); rerun J6 alone: `npx playwright test tests/e2e/j06-mep-uncertainty.spec.ts`.
+2. Check the live site: `DEPLOY_URL=https://feit-virtual-lab.vercel.app/ npx playwright test
+   --config=/tmp/claude-1000/s/899027932547/scratchpad/deploy/pw.config.ts` (dashboard, local PDF import, a lab, 3D,
+   no request off the origin).
+3. Record the final counts here and in `docs/RELEASE-REPORT.mk.md`; push.

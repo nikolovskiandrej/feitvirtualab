@@ -227,7 +227,7 @@ function ScopeScreen({ res, chans, tdiv, mode, trig, tlevel, slope, locale }: { 
   if (triggered === 'no') states.push(locale === 'mk' ? 'Нема окидање на избраното ниво — прикажано без синхронизација (Auto).' : 'No trigger at the selected level — shown untriggered (Auto).');
   return (
     <div className="scope-screen">
-      <canvas ref={cv} style={{ width: W, height: H }} role="img" aria-label={`${locale === 'mk' ? 'Осцилоскоп' : 'Oscilloscope'} ${states.join('. ')}`} data-testid="scope-canvas" />
+      <canvas ref={cv} role="img" aria-label={`${locale === 'mk' ? 'Осцилоскоп' : 'Oscilloscope'} ${states.join('. ')}`} data-testid="scope-canvas" />
       <div className="scope-states" aria-live="polite">
         {states.map((s, i) => (
           <div key={i}>{s}</div>

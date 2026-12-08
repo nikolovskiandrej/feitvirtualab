@@ -12,8 +12,10 @@ import { checkAnswer, CheckOutcome } from '../../lessons/checks';
 import { formatEng } from '../../core/units';
 import { COMPONENT_BY_TYPE } from '../../catalog/components';
 import { FindingCard, useFindings } from '../Results';
+import type { Finding } from '../../diag/diagnose';
 import { MeasList, Rich, Unit } from '../Rich';
 import { AnalysisPanel } from '../Inspector';
+import { SourceRefs } from './SourceRefs';
 import type { RunKind } from '../../sim/run';
 
 type Locale = 'mk' | 'en';
@@ -306,7 +308,16 @@ function CheckResult({ r, ex }: { r: StepResult; ex: Exercise }) {
     );
   }
   const bad = r.outcomes.find((o) => !o.ok) ?? r.outcomes[0];
-  const diag = findings.filter((f) => f.severity === 'error' || f.severity === 'warning').sort((a, b) => b.priority - a.priority)[0];
+  // the circuit's own diagnosis explains the failure only when it concerns what failed: a finding about a part or
+  // net of the failing condition; before the step that switches the power on, “the board is off” is expected
+  const powerAt = ex.steps.findIndex((s) => s.kind === 'power');
+  const beforePower = powerAt >= 0 && L.view < powerAt;
+  const bound = new Set((bad?.targets ?? []).flatMap((tg) => ('role' in tg && r.binding[tg.role] ? [r.binding[tg.role]] : [])));
+  const badNets = new Set(bad?.nets ?? []);
+  const byPriority = (a: Finding, b: Finding) => b.priority - a.priority;
+  const serious = findings.filter((f) => (f.severity === 'error' || f.severity === 'warning') && !(beforePower && (f.code === 'BOARD_POWER_OFF' || f.code === 'RESULT_STALE')));
+  const related = serious.filter((f) => f.parts.some((id) => bound.has(id)) || f.nets.some((n) => badNets.has(n)));
+  const diag = (related.length ? related : serious.filter((f) => f.severity === 'error')).sort(byPriority)[0];
   const hints = r.step.hints ?? [];
   const shown = L.progress.hints[r.step.id] ?? 0;
   const next = bad?.hint ? tr(bad.hint, locale) : shown < hints.length ? (locale === 'mk' ? 'Побарајте совет или користете „Покажи ми“ за да видите едно точно решение.' : 'Ask for a hint, or use “Show me” to see one correct solution.') : locale === 'mk' ? 'Користете „Покажи ми“ за да видите едно точно решение и споредете го со вашето.' : 'Use “Show me” to see one correct solution and compare it with yours.';
@@ -517,6 +528,7 @@ export function LessonPanel() {
               <p className="instr" data-testid="step-text">
                 <Rich text={tr(step.text, locale)} />
               </p>
+              <SourceRefs ex={ex} step={step} locale={locale} />
               {step.explain && (mode !== 'practice' || done[step.id] || shownHints > 0) ? (
                 <p className="explain">
                   <Rich text={tr(step.explain, locale)} />

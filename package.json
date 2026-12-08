@@ -1,7 +1,7 @@
 {
   "name": "feit-virtual-lab",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "FEIT Virtual Lab — browser-based virtual electronics laboratory (offline, no AI runtime)",
   "type": "module",
   "scripts": {
@@ -18,9 +18,14 @@
     "coverage:check": "node scripts/coverage-report.mjs --check"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/mkd": "1.0.0",
     "katex": "0.19.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "three": "0.187.0",
     "zustand": "5.1.0"
   },

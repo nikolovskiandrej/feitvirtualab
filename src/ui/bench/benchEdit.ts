@@ -37,8 +37,8 @@ export function pinOrder(type: string, params?: Record<string, ParamValue>): Pin
 export function holeExists(bench: BenchDoc, id: string): boolean {
   const board = BOARDS[bench.board];
   if (id.startsWith('T:')) return terminalsOf(board).some((t) => t.id === id);
-  if (id.startsWith('M:')) return true;
-  return board.holes.some((h) => h.id === id);
+  if (board.holes.some((h) => h.id === id)) return true;
+  return /^M:[^:]+:./.test(id); // a module pin (the 830 board's own holes are M:<col><row>)
 }
 
 /** hole → "R1.1" style owner (part leads and wire ends) */
