@@ -596,13 +596,19 @@ Scratch (outside the project): `/tmp/claude-1000/s/899027932547/scratchpad/` (ba
   ✓; J6 ✘ at a one-shot read of the meter symbol right after the check passed (4.762 V shown, 5.000 V a moment
   later: the check simulates on its own, the automatic recalculation arrives after it; the same test at HEAD).
   Fixed in the test: both meter reads poll until the drawn value settles.
-- Version 0.2.0. Committed on `release/0.2.0`, fast-forwarded `main`, pushed (Vercel deploys `main`) while the full
-  run continued, at the owner's request.
+- Version 0.2.0. Committed on `release/0.2.0` (`443a38d`), fast-forwarded `main`, pushed (Vercel deploys `main`)
+  while the full run continued, at the owner's request.
+- Full run finished: **52 passed, 1 failed (J6, the test race above), 18.6 min**. J6 with the fix on a fresh
+  production build: `npx playwright test tests/e2e/j06-mep-uncertainty.spec.ts --repeat-each=3` → 3/3 ✓.
+  So 53/53 J1–J17 pass (J12 4, J13 1, J14 3, J15 1, J16 3, J17 1 new).
+- Live: https://feit-virtual-lab.vercel.app served the new build ~30 s after the push; its `index.html` is
+  byte-identical to the tested `dist/index.html`. Smoke test of the live site (`$SCRATCH/deploy/smoke.spec.ts`,
+  `DEPLOY_URL`): dashboard „Virtual Lab“ with CSP, synthetic LD handout read in the browser to the review page,
+  built-in lab, NI ELVIS 3D; 0 console errors, 0 requests off the origin, 0 POST/PUT → ✓.
 
 ### NEXT (exact)
-1. Wait for the full run: `/tmp/claude-1000/s/899027932547/scratchpad/e2e-full.log` (or rerun `npm run e2e` with no
-   server on 4173); rerun J6 alone: `npx playwright test tests/e2e/j06-mep-uncertainty.spec.ts`.
-2. Check the live site: `DEPLOY_URL=https://feit-virtual-lab.vercel.app/ npx playwright test
-   --config=/tmp/claude-1000/s/899027932547/scratchpad/deploy/pw.config.ts` (dashboard, local PDF import, a lab, 3D,
-   no request off the origin).
-3. Record the final counts here and in `docs/RELEASE-REPORT.mk.md`; push.
+The brief is complete and released (0.2.0). Possible next work, in order of value:
+1. LD ЛВ6 (`materijali/…/LD2026_LabVezba_br6.pdf`, shift registers 74LS164 + CD4017, added by the owner): the PDF
+   converter reads it, but its LD builder only builds gate/truth-table tasks, so these tasks stay text. Start with
+   `HANDOUT_DUMP=/tmp/x npx vitest run tests/unit/handout-dump.test.ts` to see what it extracts.
+2. Rerun everything: `npm run typecheck && npm test && npm run build && npm run e2e` (no server on 4173).
