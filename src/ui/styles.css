@@ -3420,3 +3420,7 @@ h3.sub {
   width: 16px;
   height: 16px;
 }
+/* project and draft links are pointer targets: at least 24 px tall */
+.recent-list button.linkish {
+  min-height: 24px;
+}

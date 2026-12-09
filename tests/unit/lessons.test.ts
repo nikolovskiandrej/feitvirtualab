@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runAnalysis } from '../../src/sim/run';
-import { LIBRARY } from '../../src/lessons/library';
+import { LESSON_BY_ID, LIBRARY } from '../../src/lessons/library';
 import { validateExercise, type Exercise } from '../../src/lessons/schema';
 import { completeStep, demoStep, evaluateStep, isFinished, newProgress, recordRow, startWork, type EvalEnv, type LessonProgress } from '../../src/lessons/session';
 import { applyAction, applyActions, type Work } from '../../src/lessons/actions';
@@ -156,5 +156,20 @@ describe('authored labs that start from a circuit', () => {
     const renamed = { ...ex, roles: [...ex.roles, { role: 'SRC', type: 'vdc' }] };
     expect(bindFromWork(renamed, work, {}, ['SRC'])).toEqual({ SRC: ids.V1 });
     expect(bindFromWork(renamed, work, {}, ['RX'])).toEqual({}); // no role spec and no designator RX: left unbound
+  });
+});
+
+describe('solved LD-6 walkthrough (pinned on the dashboard)', () => {
+  const ex = LESSON_BY_ID['ld-6-resena'];
+  it('is valid, asks nothing, carries the answers in its steps and “Покажи ми” completes every step', () => {
+    expect(validateExercise(JSON.parse(JSON.stringify(ex))).errors).toEqual([]);
+    expect(ex.questions ?? []).toEqual([]);
+    expect(ex.steps.every((s) => !s.questions?.length)).toBe(true);
+    expect(JSON.stringify(ex.steps.map((s) => s.check ?? null))).not.toContain('"answer"');
+    expect(ex.steps.length).toBe(LESSON_BY_ID['ld-6'].steps.length);
+    expect(ex.steps.find((s) => s.id === 'ld6-cnt-run')!.text.mk).toContain('Решение:');
+    const { p } = runDemo(ex);
+    expect(isFinished(ex, p)).toBe(true);
+    expect(LIBRARY.some((e) => e.id === ex.id)).toBe(false);
   });
 });

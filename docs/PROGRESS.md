@@ -469,6 +469,13 @@ deploy, do one last check on everything to check for bugs, after that you can co
 - Tests: `npm test` 274 ✓ (2 skipped) with new handout-build cases (ЛВ2–ЛВ6 guided, pages, unique ids); e2e J18 (new:
   ЛВ5/ЛВ6 PDF → guided lab, imported ЛВ6 completed through the UI) ✓, J11 ld-5/ld-6 ✓, J10, J12, J13, J16 ✓.
 
+### 0.3.1 — solved LD-6 pinned on the dashboard (2026-12-09)
+- `src/lessons/library/ld6solved.ts`: `ld-6-resena`, the LD-6 lab with the answers written into the steps
+  („Решение: …“), no questions, answer checks removed (simulator checks kept). In `LESSON_BY_ID` (via `SOLVED`), not in
+  the library list. Dashboard: pinned first in the project list, opens in „Покажи ми“, resumes the saved attempt,
+  „Почни одново“; its attempt is not listed twice. Recent-list links ≥ 24 px (J16).
+- Tests: `npm test` 275 ✓; e2e J19 (new: pinned → every step by „Покажи ми“ → lab done → resumed) ✓, J10, J12, J16 ✓.
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`

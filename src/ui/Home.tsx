@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useStore, findExercise } from './store';
 import { t, tr } from '../i18n/i18n';
 import { LESSON_BY_ID } from '../lessons/library';
+import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
 import type { Exercise } from '../lessons/schema';
 import { deleteDraft, deleteProject, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
 import { exportProject, importProject, Project } from '../storage/project';
@@ -60,6 +61,19 @@ export function Home() {
     return !!ex && (m.done ?? 0) < ex.steps.length;
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
+  // the solved LD-6 walkthrough is pinned first in the project list; its saved attempt (if any) is resumed from there
+  const solved = LESSON_BY_ID[LD6_SOLVED_ID];
+  const solvedMeta = (metas ?? []).find((m) => m.lesson === LD6_SOLVED_ID);
+  const projects = (metas ?? []).filter((m) => m.lesson !== LD6_SOLVED_ID);
+  const openSolved = async () => {
+    try {
+      const p = solvedMeta ? await loadProject(solvedMeta.id) : null;
+      if (p) S().openProject(p);
+      else S().startLesson(solved, 'demo');
+    } catch (e) {
+      setListErr(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -277,7 +291,7 @@ export function Home() {
             </label>
           </div>
           {listErr ? <p className="err">{listErr}</p> : null}
-          {metas && !metas.length && !drafts.length ? (
+          {metas && !projects.length && !drafts.length ? (
             <p className="muted empty" data-testid="empty-recent">
               {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
             </p>
@@ -315,11 +329,24 @@ export function Home() {
               </ul>
             </>
           ) : null}
-          {metas?.length ? (
-            <>
-              {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
-              <ul className="recent-list">
-          {metas.slice(0, 30).map((m) => (
+          {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
+          <ul className="recent-list">
+            <li className="pinned" data-testid="solved-ld6">
+              <button className="linkish" onClick={() => void openSolved()}>
+                <b>{tr(solved.title, locale)}</b>
+              </button>
+              <span className="muted small">
+                {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
+              </span>
+              <span className="spacer" />
+              <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
+              {solvedMeta ? (
+                <button className="mini" onClick={() => void deleteProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
+                  {mk ? 'Почни одново' : 'Start over'}
+                </button>
+              ) : null}
+            </li>
+          {projects.slice(0, 30).map((m) => (
             <li key={m.id} data-testid="recent-item">
               <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
                 <b>{m.title}</b>
@@ -356,9 +383,7 @@ export function Home() {
               )}
             </li>
           ))}
-        </ul>
-            </>
-          ) : null}
+          </ul>
         </section>
 
         <section className="card tools" aria-labelledby="h-tools">
