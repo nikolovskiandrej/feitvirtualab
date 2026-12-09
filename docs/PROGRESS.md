@@ -476,6 +476,17 @@ deploy, do one last check on everything to check for bugs, after that you can co
   „Почни одново“; its attempt is not listed twice. Recent-list links ≥ 24 px (J16).
 - Tests: `npm test` 275 ✓; e2e J19 (new: pinned → every step by „Покажи ми“ → lab done → resumed) ✓, J10, J12, J16 ✓.
 
+### 0.3.2 — phones, and the author's work only for the author (2026-12-09)
+- Phones (≤ 900 px): a lab opens on its guide with the bench above it (`m-split`; side by side when the phone is held
+  sideways); the bench is framed again when its view is resized and was not moved by hand; over the preview only the
+  power state (the „Коло“ tab has the view buttons and the BNC panel). Dashboard: the project list comes before the
+  PDF import when it has something in it.
+- `src/ui/owner.ts`: the solved LD-6 is listed (and opens by id) only in a browser unlocked once with the author's
+  private link `…/?kluc=<key>` (only the key's SHA-256 is in the code; `?kluc=off` locks again). Everyone else sees
+  only the projects saved in their own browser. Hiding, not encryption: the site has no accounts.
+- Tests: `npm test` 277 ✓ (new owner.test.ts); e2e J20 (new: phone, locked/unlocked list, split guide) ✓, J19 (now
+  unlocks first), J16 ✓.
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`
