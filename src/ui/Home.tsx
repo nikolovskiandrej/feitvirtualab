@@ -6,6 +6,7 @@ import { useStore, findExercise } from './store';
 import { t, tr } from '../i18n/i18n';
 import { LESSON_BY_ID } from '../lessons/library';
 import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
+import { isOwner } from './owner';
 import type { Exercise } from '../lessons/schema';
 import { deleteDraft, deleteProject, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
 import { exportProject, importProject, Project } from '../storage/project';
@@ -61,7 +62,9 @@ export function Home() {
     return !!ex && (m.done ?? 0) < ex.steps.length;
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
-  // the solved LD-6 walkthrough is pinned first in the project list; its saved attempt (if any) is resumed from there
+  // the solved LD-6 walkthrough is pinned first in the project list, only in the author's unlocked browsers (owner.ts);
+  // its saved attempt (if any) is resumed from there
+  const owner = isOwner();
   const solved = LESSON_BY_ID[LD6_SOLVED_ID];
   const solvedMeta = (metas ?? []).find((m) => m.lesson === LD6_SOLVED_ID);
   const projects = (metas ?? []).filter((m) => m.lesson !== LD6_SOLVED_ID);
@@ -274,7 +277,8 @@ export function Home() {
         </section>
       ) : null}
 
-        <section className="card recent" aria-labelledby="h-recent">
+        {/* on a phone the list comes first when there is something in it */}
+        <section className={`card recent${owner || projects.length || drafts.length ? ' lead' : ''}`} aria-labelledby="h-recent">
           <div className="card-head">
             <h2 id="h-recent">{mk ? 'Неодамнешна работа' : 'Recent work'}</h2>
             <label className="btn mini filepick" data-testid="import">
@@ -291,7 +295,7 @@ export function Home() {
             </label>
           </div>
           {listErr ? <p className="err">{listErr}</p> : null}
-          {metas && !projects.length && !drafts.length ? (
+          {metas && !owner && !projects.length && !drafts.length ? (
             <p className="muted empty" data-testid="empty-recent">
               {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
             </p>
@@ -331,6 +335,7 @@ export function Home() {
           ) : null}
           {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
           <ul className="recent-list">
+            {owner ? (
             <li className="pinned" data-testid="solved-ld6">
               <button className="linkish" onClick={() => void openSolved()}>
                 <b>{tr(solved.title, locale)}</b>
@@ -346,6 +351,7 @@ export function Home() {
                 </button>
               ) : null}
             </li>
+            ) : null}
           {projects.slice(0, 30).map((m) => (
             <li key={m.id} data-testid="recent-item">
               <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>

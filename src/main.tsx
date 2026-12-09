@@ -7,6 +7,7 @@ import './ui/styles.css';
 import { App } from './ui/App';
 import { restoreSettings, useStore } from './ui/store';
 import { recoverJournal, RecoveryReport } from './storage/journal';
+import { unlockFromUrl } from './ui/owner';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
@@ -26,6 +27,7 @@ async function recover(): Promise<RecoveryReport | null> {
 async function boot(): Promise<void> {
   // The last edits of an interrupted session go back into storage before anything reads the project list or opens
   // a project, so the home screen and the editor never start from the stale stored copy.
+  await unlockFromUrl().catch(() => undefined);
   const report = await recover();
   if (report && (report.recovered.length || report.kept.some((k) => k.reason === 'storage'))) {
     useStore.setState({ recovered: report.recovered.map(({ id, title }) => ({ id, title })), recoveryKept: report.kept.filter((k) => k.reason === 'storage').length });

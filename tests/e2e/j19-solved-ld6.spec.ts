@@ -1,6 +1,7 @@
 // Journey 19: the solved LD-6 walkthrough is pinned first in the dashboard's project list. It opens in “Покажи ми”
 // mode with no questions; pressing “Покажи ми” on every step performs it and the simulator accepts it, up to the
 // end of the lab; back on the dashboard the same pinned entry resumes the saved attempt (no duplicate in the list).
+// It is the author's own: listed only in a browser unlocked with the private link (owner.ts; here the flag is set).
 import { expect, test } from '@playwright/test';
 import { LESSON_BY_ID } from '../../src/lessons/library';
 import { expectStep, openHome, watchPage } from './helpers';
@@ -10,6 +11,7 @@ const ex = LESSON_BY_ID['ld-6-resena'];
 test('J19 — solved LD-6: pinned first among the projects, followed step by step with “Покажи ми”', async ({ page }) => {
   test.setTimeout(300_000);
   const w = watchPage(page);
+  await page.addInitScript(() => localStorage.setItem('fvl.owner', '1'));
   await openHome(page);
   const pinned = page.getByTestId('solved-ld6');
   await expect(pinned).toContainText('Решена ЛВ 6');

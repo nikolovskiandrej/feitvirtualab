@@ -590,6 +590,7 @@ export const useStore = create<State>((set, get) => {
       set({
         lesson: { ex, progress, view: Math.min(progress.step, ex.steps.length - 1), last: null, busy: null, demoUndo: null, note: null, error: null, reference: null, showRef: false },
         rightTab: 'guide',
+        mobileTab: 'right', // a phone opens a lab on its guide (with the bench above it)
       });
       markDirty();
     },
@@ -724,9 +725,11 @@ export const useStore = create<State>((set, get) => {
   };
 });
 
-import { LESSON_BY_ID } from '../lessons/library';
+import { LESSON_BY_ID, SOLVED } from '../lessons/library';
+import { isOwner } from './owner';
 
 export function findExercise(id: string, custom: Exercise[]): Exercise | null {
+  if (SOLVED.some((e) => e.id === id) && !isOwner()) return null; // the author's own walkthroughs: see owner.ts
   return LESSON_BY_ID[id] ?? custom.find((e) => e.id === id) ?? null;
 }
 

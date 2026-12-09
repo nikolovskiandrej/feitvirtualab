@@ -38,6 +38,8 @@ interface Ctx {
   trash: { stat: Array<{ dispose(): void }>; dyn: Array<{ dispose(): void }>; over: Array<{ dispose(): void }> };
   /** board id the camera was last framed for (a new context, e.g. after StrictMode or context loss, frames again) */
   viewKey?: string;
+  /** the camera was moved by hand since it was last framed (a resized view is framed again only when it was not) */
+  moved?: boolean;
 }
 
 function mat(c: Ctx, color: string, opts: { emissive?: string; ei?: number; rough?: number; metal?: number; transparent?: number } = {}): THREE.MeshStandardMaterial {
@@ -519,6 +521,7 @@ export default function Bench3D() {
   const resetView = (top = false) => {
     const c = ctx.current;
     if (!c || !board) return;
+    c.moved = false;
     const cam = c.camera;
     const fp = footprint(board);
     const el = c.renderer.domElement;
@@ -632,10 +635,14 @@ export default function Bench3D() {
     const c: Ctx = { renderer, scene, camera, controls, stat, dyn, over, top: DECK_TOP + BOARD_T, frame: 0, mats: new Map(), trash: { stat: [], dyn: [], over: [] } };
     ctx.current = c;
     controls.addEventListener('change', () => requestRender());
+    controls.addEventListener('start', () => {
+      c.moved = true;
+    });
     const ro = new ResizeObserver(() => {
       renderer.setSize(el.clientWidth, el.clientHeight);
       camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
       camera.updateProjectionMatrix();
+      if (c.viewKey && !c.moved) resetView(false); // e.g. a phone switching between the bench and the guide below it
       requestRender();
     });
     ro.observe(el);
@@ -1079,7 +1086,7 @@ export default function Bench3D() {
     <div className="canvas-wrap bench3d" data-testid="bench3d">
       <div ref={mount} className="three-mount" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} role="application" aria-label={`${tr(board.title, locale)} 3D. ${benchToolHint(locale, false)}`} />
       <div className="canvas-hud top">
-        <span>{benchToolHint(locale, false)}</span>
+        <span className="hud-hint">{benchToolHint(locale, false)}</span>
         {board.builtIn ? <span className={`pill ${powered ? 'ok' : 'off'}`}>{powered ? (locale === 'mk' ? 'плочата е напојувана' : 'board powered') : locale === 'mk' ? 'плочата НЕ е напојувана' : 'board NOT powered'}</span> : null}
         <button className="mini" onClick={() => resetView(false)} data-testid="view-reset">
           {t('resetView')}
@@ -1104,7 +1111,7 @@ export default function Bench3D() {
           </button>
         </div>
       ) : null}
-      <div className="canvas-hud bottom mono">{hover ? endpointInfo(bench, conv, holeMap, hover, res, locale) : locale === 'mk' ? 'Лев клик: дејство · влечење: ротација · десно: поместување · тркалце: зум · T: одозгора' : 'Left click: act · drag: orbit · right: pan · wheel: zoom · T: top view'}</div>
+      <div className={`canvas-hud bottom mono${hover ? '' : ' idle'}`}>{hover ? endpointInfo(bench, conv, holeMap, hover, res, locale) : locale === 'mk' ? 'Лев клик: дејство · влечење: ротација · десно: поместување · тркалце: зум · T: одозгора' : 'Left click: act · drag: orbit · right: pan · wheel: zoom · T: top view'}</div>
     </div>
   );
 }

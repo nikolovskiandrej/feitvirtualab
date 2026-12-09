@@ -3424,3 +3424,61 @@ h3.sub {
 .recent-list button.linkish {
   min-height: 24px;
 }
+
+/* ───────── phones: a lab reads as its guide with the bench above it (m-split), the bench framed to fit ───────── */
+@media (max-width: 900px) {
+  .workbench.m-split .wb-body {
+    flex-direction: column;
+  }
+  .workbench.m-split .center {
+    flex: 0 0 38%;
+    border-bottom: 1px solid var(--line);
+  }
+  .workbench.m-split .right {
+    position: static;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .workbench.m-split .canvas-hud.top {
+    flex-wrap: wrap;
+    padding: 2px 4px;
+  }
+  .canvas-hud.top .hud-hint,
+  .canvas-hud.bottom.idle {
+    display: none;
+  }
+  .dash-main {
+    display: flex;
+    flex-direction: column;
+  }
+  .dash-main > .dash-hero,
+  .dash-main > .banner {
+    order: -2;
+  }
+  .dash-main > .card.recent.lead {
+    order: -1;
+    margin-bottom: 16px;
+  }
+}
+/* a phone held sideways: the guide beside the bench */
+@media (max-width: 900px) and (orientation: landscape) {
+  .workbench.m-split .wb-body {
+    flex-direction: row;
+  }
+  .workbench.m-split .center {
+    flex: 1 1 45%;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .workbench.m-split .right {
+    flex: 0 0 55%;
+  }
+}
+@media (max-width: 900px) {
+  /* above the guide the bench is a preview: only the power state over it (the Circuit tab has the view controls) */
+  .workbench.m-split .canvas-hud.top .mini,
+  .workbench.m-split .cables {
+    display: none;
+  }
+}

@@ -26,7 +26,7 @@ AC/Боде, фазори, логичка), 3D и 2D клупа со NI ELVIS II
 | `npm run preview` | Ја служи изградената `dist/` на http://localhost:4173/ (прво `npm run build`) |
 | `npm run typecheck` | TypeScript проверка (strict) |
 | `npm test` | Unit/симулациски тестови (Vitest) |
-| `npm run e2e` | Тестови во прелистувач J1–J19 (Playwright) врз производствената верзија |
+| `npm run e2e` | Тестови во прелистувач J1–J20 (Playwright) врз производствената верзија |
 | `npm run materials:verify` | Ги споредува `../materijali/` со SHA-256 списокот `docs/materials-sha256-baseline.txt` (излез 0 = идентично) |
 | `npm run materials:selftest` | Самотест на проверката врз привремени датотеки (никогаш врз материјалите) |
 | `npm run coverage:report` | Го проверува регистарот на покриеност и го пишува `docs/coverage/COVERAGE.md` |

@@ -322,7 +322,7 @@ function Workbench() {
   const setP = (patch: Partial<typeof panels>) => S().set('panels', { ...S().panels, ...patch });
   const right = rightTab === 'guide' || (rightTab !== 'props' && !!lesson) ? 'guide' : 'props';
   return (
-    <div className={`workbench m-${mobileTab}`} style={{ ['--lw' as string]: `${panels.left ? panels.leftW : 0}px`, ['--rw' as string]: `${panels.right ? panels.rightW : 0}px`, ['--bh' as string]: `${panels.bottom ? panels.bottomH : 28}px` }}>
+    <div className={`workbench m-${mobileTab}${lesson && mobileTab === 'right' ? ' m-split' : ''}`} style={{ ['--lw' as string]: `${panels.left ? panels.leftW : 0}px`, ['--rw' as string]: `${panels.right ? panels.rightW : 0}px`, ['--bh' as string]: `${panels.bottom ? panels.bottomH : 28}px` }}>
       <Toolbar />
       <div className="wb-body">
         {panels.left ? (
