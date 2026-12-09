@@ -452,6 +452,23 @@ deploy, do one last check on everything to check for bugs, after that you can co
   The live `index.html` is still byte-identical to the tested build, and the smoke test passed again (22.6 s).
 - README and report: pushes to `main` publish automatically; the Node version is recorded.
 
+### 0.3.0 — LD handouts become guided labs; LD-6 (2026-12-09)
+- Reported: importing LD ЛВ5 / ЛВ6 failed. ЛВ5 was read as a gate lab (a generator task with no amplitude →
+  „недостасува“, the lab could not be opened); ЛВ6 opened as text only (0/0, „завршена“ at once); ЛВ3 had no task
+  („Ниедна задача“); ЛВ4 failed to build (duplicate step ids `1-info`, `2-info`).
+- Fix: `src/handout/spec.ts` `guidedLesson()` — an LD handout whose number has a built-in lab and that shares an IC
+  with it (gate-only handouts stay with the gate builder: ЛВ1 unchanged) gets template `ld-guided`; the field
+  „Водена вежба“ (or „Само текстот на упатството“). `src/handout/build.ts` `buildGuided()` copies the lab's steps,
+  demonstrations, checks and questions, the uploaded PDF becomes the lab sheet (same source id, attachment), and each
+  step links to its task's page (task headings `ЗАДАЧА N` / `N. (во лабораторија)` → `Analysis.heads`). Text-only
+  builds get unique step ids; repeated task numbers become „1 (2)“.
+- New built-in lab `src/lessons/library/ld6.ts` (74HC164 + DIO0 button + CLR′ on DIO1, ring register with CD4071,
+  CD4017 Q0 → A): 14 steps, sequences checked from the simulator (fill 1, 3, 7 … 255; CD4017 1, 2, 4 … 128, 0, 0).
+  Registry: SRC-LD-6, ld-6; manifest line for LD2026_LabVezba_br6.pdf (13/13 identical).
+- Dashboard: „направено од Андреј Николовски“ at the top right of the header (home only), `<meta name="author">`.
+- Tests: `npm test` 274 ✓ (2 skipped) with new handout-build cases (ЛВ2–ЛВ6 guided, pages, unique ids); e2e J18 (new:
+  ЛВ5/ЛВ6 PDF → guided lab, imported ЛВ6 completed through the UI) ✓, J11 ld-5/ld-6 ✓, J10, J12, J13, J16 ✓.
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`
@@ -607,8 +624,6 @@ Scratch (outside the project): `/tmp/claude-1000/s/899027932547/scratchpad/` (ba
   built-in lab, NI ELVIS 3D; 0 console errors, 0 requests off the origin, 0 POST/PUT → ✓.
 
 ### NEXT (exact)
-The brief is complete and released (0.2.0). Possible next work, in order of value:
-1. LD ЛВ6 (`materijali/…/LD2026_LabVezba_br6.pdf`, shift registers 74LS164 + CD4017, added by the owner): the PDF
-   converter reads it, but its LD builder only builds gate/truth-table tasks, so these tasks stay text. Start with
-   `HANDOUT_DUMP=/tmp/x npx vitest run tests/unit/handout-dump.test.ts` to see what it extracts.
+Released 0.3.0. Possible next work, in order of value:
+1. Done in 0.3.0 (LD ЛВ6 lab and guided PDF import).
 2. Rerun everything: `npm run typecheck && npm test && npm run build && npm run e2e` (no server on 4173).

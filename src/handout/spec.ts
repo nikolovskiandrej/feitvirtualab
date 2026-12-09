@@ -3,12 +3,14 @@
 // the fields from the analysis; the review edits them; the builder turns them into exercise JSON.
 import type { Tr } from '../catalog/types';
 import { CHIPS } from '../catalog/chips';
+import { LESSON_BY_ID } from '../lessons/library';
+import type { Exercise } from '../lessons/schema';
 import { BJT_MODELS as CAT_BJT } from '../catalog/models';
 import type { Analysis, EnvId, Found } from './analyze';
 import { chipFn, chipType } from './analyze';
 import type { SourceSpot } from './types';
 
-export type TemplateId = 'ld-logic' | 'e1-bjt' | 'notes';
+export type TemplateId = 'ld-logic' | 'ld-guided' | 'e1-bjt' | 'notes';
 export type FieldStatus = 'ok' | 'review' | 'missing' | 'confirmed' | 'edited';
 export type FieldValue = string | number | boolean | null;
 
@@ -330,17 +332,95 @@ export function suggestFormula(name: string): string | null {
   return m[name] ?? null;
 }
 
+// ───────────── Logic design: a lab the built-in library already guides ─────────────
+
+/** value of the guided-lab field that keeps only the handout text */
+export const GUIDED_NOTES = 'notes';
+
+export interface GuidedMatch {
+  lesson: Exercise;
+  /** ICs of the handout that the guided lab does not use, and ICs of the guided lab the handout does not name */
+  extra: string[];
+  missing: string[];
+}
+
+/** the built-in guided lab for this handout: same course and lab number and at least one shared IC. Handouts made
+ *  only of gates stay with the gate builder, which builds the lab from the handout's own values. */
+export function guidedLesson(a: Analysis): GuidedMatch | null {
+  if (a.course.value !== 'LD' || !a.labNo.value) return null;
+  const lesson = LESSON_BY_ID[`ld-${Number(a.labNo.value)}`];
+  if (!lesson?.inventory?.length) return null;
+  // ICs only: resistors, switches and displays are not named the same way in every handout
+  const types = new Set(lesson.inventory.map((i) => i.type).filter((t) => t.startsWith('ic.')));
+  const chips = [...new Set(a.chips.map((c) => c.value.type).filter((t): t is string => !!t))];
+  if (!chips.some((t) => types.has(t)) || chips.every((t) => chipFn(t))) return null;
+  return { lesson, extra: chips.filter((t) => !types.has(t)), missing: [...types].filter((t) => !chips.includes(t)) };
+}
+
+const chipNames = (types: string[]): string => types.map((t) => t.replace(/^ic\./, '')).join(', ');
+
+function proposeGuided(a: Analysis, m: GuidedMatch): DraftSpec {
+  const fields = meta(a, 'LD');
+  const L = m.lesson;
+  const board = L.board ?? 'ni-elvis-2plus';
+  const env = fields.find((f) => f.key === 'env.board')!;
+  if (env.value !== board) Object.assign(env, { value: board, status: 'review', why: T('Водената вежба се изведува на NI ELVIS II+ (VPS, DIO, LED, FGEN, AI).', 'The guided lab runs on the NI ELVIS II+ (VPS, DIO, LEDs, FGEN, AI).') });
+  const n = L.steps.length;
+  const ics = (L.inventory ?? []).map((i) => i.type).filter((t) => t.startsWith('ic.'));
+  const same = !m.extra.length && !m.missing.length;
+  const diff = [m.extra.length ? T(`Во упатството, а не во водената вежба: ${chipNames(m.extra)}.`, `In the handout but not in the guided lab: ${chipNames(m.extra)}.`) : null, m.missing.length ? T(`Во водената вежба, а не именувани во упатството: ${chipNames(m.missing)}.`, `In the guided lab but not named in the handout: ${chipNames(m.missing)}.`) : null].filter((x): x is Tr => !!x);
+  fields.push({
+    key: 'guided.lesson',
+    group: 'env',
+    label: T('Водена вежба (чекори, „Покажи ми“, проверки)', 'Guided lab (steps, “Show me”, checks)'),
+    type: 'choice',
+    value: L.id,
+    options: [
+      { value: L.id, label: T(`${L.number ?? L.id} — ${L.title.mk} (${n} чекори)`, `${L.number ?? L.id} — ${L.title.en} (${n} steps)`) },
+      { value: GUIDED_NOTES, label: T('Само текстот на упатството (без проверки)', 'Only the handout text (no checks)') },
+    ],
+    required: true,
+    status: same ? 'ok' : 'review',
+    why: T(
+      `Препознаена е вежбата ${L.number ?? L.id} (${chipNames(ics)}). Платформата ја води чекор по чекор: ${n} чекори со „Покажи ми“, автоматски проверки од симулаторот и врски „стр. N“ кон вашиот PDF.${diff.length ? ` ${diff.map((d) => d.mk).join(' ')} Споредете со упатството.` : ''}`,
+      `Recognised as lab ${L.number ?? L.id} (${chipNames(ics)}). The platform guides it step by step: ${n} steps with “Show me”, automatic checks from the simulator and “p. N” links into your PDF.${diff.length ? ` ${diff.map((d) => d.en).join(' ')} Compare with the handout.` : ''}`,
+    ),
+    src: a.chips.flatMap((c) => c.src).slice(0, 3),
+  });
+  // the handout's tasks, for the review (the guided lab brings its own steps)
+  const textOf = (id: string) => a.tasks.find((t) => t.value.id === id || t.value.id.split('.').pop() === id);
+  const tasks: TaskPlan[] = a.heads.length
+    ? a.heads.map((h) => {
+        const t = textOf(h.value);
+        return { id: h.value, kind: 'info' as const, title: T(`Задача ${h.value}`, `Task ${h.value}`), text: t?.value.text ?? h.src[0]?.text ?? '', src: h.src, prep: false };
+      })
+    : dedupe(a.tasks).map((tk) => ({ id: tk.value.id, kind: 'info' as const, title: T(`Задача ${tk.value.id}`, `Task ${tk.value.id}`), text: tk.value.text, src: tk.src, prep: tk.value.prep }));
+  return { template: 'ld-guided', fields, tasks };
+}
+
 // ───────────── fallback ─────────────
+
+/** a handout may number its home and lab tasks from 1 each: later repeats get “(2)”, “(3)” so every id is unique */
+function dedupe(ts: Analysis['tasks']): Analysis['tasks'] {
+  const seen = new Map<string, number>();
+  return ts.map((t) => {
+    const k = (seen.get(t.value.id) ?? 0) + 1;
+    seen.set(t.value.id, k);
+    return k === 1 ? t : { ...t, value: { ...t.value, id: `${t.value.id} (${k})` } };
+  });
+}
 
 function proposeNotes(a: Analysis): DraftSpec {
   const fields = meta(a, a.course.value ?? 'OET');
-  const tasks: TaskPlan[] = a.tasks.map((tk) => ({ id: tk.value.id, kind: 'info' as const, title: T(`Задача ${tk.value.id}`, `Task ${tk.value.id}`), text: tk.value.text, src: tk.src, prep: tk.value.prep }));
+  const tasks: TaskPlan[] = dedupe(a.tasks).map((tk) => ({ id: tk.value.id, kind: 'info' as const, title: T(`Задача ${tk.value.id}`, `Task ${tk.value.id}`), text: tk.value.text, src: tk.src, prep: tk.value.prep }));
   for (const t of tasks) fields.push(include(t.id, T(`Задача ${t.id}: само текст (без автоматска проверка)`, `Task ${t.id}: text only (no automatic check)`), t.src, !t.prep));
   return { template: 'notes', fields, tasks };
 }
 
 /** choose the template the handout fits and propose its fields */
 export function proposeSpec(a: Analysis): DraftSpec {
+  const guided = guidedLesson(a);
+  if (guided) return proposeGuided(a, guided);
   const gateChips = a.chips.filter((c) => chipFn(c.value.type));
   if ((a.course.value === 'LD' || gateChips.length) && (a.exprs.length || a.tables.length || gateChips.length) && gateChips.length) return proposeLd(a);
   const hasBjt = a.values.some((v) => v.value.kind === 'Q' && /^(BC|2N|BD)/.test(String(v.value.value))) && a.values.some((v) => v.value.name === 'RC');
@@ -350,6 +430,7 @@ export function proposeSpec(a: Analysis): DraftSpec {
 
 export const TEMPLATE_TITLES: Record<TemplateId, Tr> = {
   'ld-logic': T('Логички порти на NI ELVIS II+ (табели на вистинитост, функции, генератор/осцилоскоп)', 'Logic gates on the NI ELVIS II+ (truth tables, functions, generator/scope)'),
+  'ld-guided': T('Водена вежба по логички дизајн на NI ELVIS II+ (чекори, „Покажи ми“ и проверки)', 'Guided logic-design lab on the NI ELVIS II+ (steps, “Show me” and checks)'),
   'e1-bjt': T('Биполарен транзистор на протоборд (работна точка со DMM, засилување со осцилоскоп)', 'Bipolar transistor on a breadboard (operating point with the DMM, gain with the scope)'),
   notes: T('Само текстуални чекори (колото не е препознаено)', 'Text-only steps (the circuit was not recognised)'),
 };

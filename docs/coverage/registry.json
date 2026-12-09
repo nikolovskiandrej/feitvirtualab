@@ -1,7 +1,7 @@
 {
   "format": "feit-vlab.coverage",
   "version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-09",
   "readme": {
     "mk": "Регистар на изворите и покриеноста. Податоците за вежбите (инструменти, анализи, делови, плоча, чекори, проверки, очекувања) се читаат од библиотеката src/lessons/library при секое извршување на scripts/coverage-report.mjs; овде се само одлуките, состојбите и доказите.",
     "en": "Source and coverage registry. Exercise facts (instruments, analyses, parts, board, steps, checks, expectations) are read from src/lessons/library each time scripts/coverage-report.mjs runs; this file holds only decisions, states and evidence."
@@ -339,6 +339,18 @@
         "C-12",
         "C-16"
       ]
+    },
+    {
+      "id": "SRC-LD-6",
+      "subject": "LD",
+      "doc": "materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br6.pdf",
+      "title": {
+        "mk": "Поместувачки регистри (74LS164) и CD4017",
+        "en": "Shift registers (74LS164) and the CD4017"
+      },
+      "pages": "1–3",
+      "exercise": "ld-6",
+      "conflicts": []
     }
   ],
   "exercises": [
@@ -382,6 +394,12 @@
     {
       "id": "ld-5",
       "source": "SRC-LD-5",
+      "evidence": [],
+      "state": "verified"
+    },
+    {
+      "id": "ld-6",
+      "source": "SRC-LD-6",
       "evidence": [],
       "state": "verified"
     },
@@ -1318,7 +1336,8 @@
       "state": "verified",
       "guided": [
         "ld-4",
-        "ld-5"
+        "ld-5",
+        "ld-6"
       ],
       "freeform": {
         "mk": "ff.d, ff.jk, ff.t, latch.d, latch.sr, CD4013B, CD4027B, 74LS74, 74LS112, 74LS193, 74LS192, 74LS90, 74LS93, 74HC164, CD4017B.",
@@ -1359,7 +1378,8 @@
         "ld-2",
         "ld-3",
         "ld-4",
-        "ld-5"
+        "ld-5",
+        "ld-6"
       ],
       "freeform": {
         "mk": "NI ELVIS II+ плоча (2D и 3D), DIP пакувања.",

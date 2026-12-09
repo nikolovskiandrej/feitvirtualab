@@ -110,6 +110,8 @@ export interface Analysis {
   instruments: Array<Found<string>>;
   /** labs found in a multi-lab document: heading line and first/last page */
   labs: Array<{ no: string; title: string; from: number; to: number }>;
+  /** numbered task headings as printed („ЗАДАЧА 2.“, „3. (во лабораторија)“): where each task starts */
+  heads: Array<Found<string>>;
 }
 
 // ───────────── helpers ─────────────
@@ -570,5 +572,12 @@ export function analyse(ex: Extracted): Analysis {
   }
 
   void all;
-  return { course, labNo, title, env, chips, values, looseR, hasLed, fg, tables, exprs, quantities, tasks, instruments, labs };
+  // ── numbered task headings (first occurrence of each number)
+  const heads: Array<Found<string>> = [];
+  for (const l of lines) {
+    const m = /^\s*(?:ЗАДАЧА|Задача)\s+(\d{1,2})\b/.exec(l.text) ?? /^\s*(\d{1,2})\.\s*\(?\s*(?:во\s+лабораторија|за\s+дома)/i.exec(l.text);
+    if (m && !heads.some((h) => h.value === m[1])) heads.push(found(m[1], [S(l)]));
+  }
+
+  return { course, labNo, title, env, chips, values, looseR, hasLed, fg, tables, exprs, quantities, tasks, instruments, labs, heads };
 }

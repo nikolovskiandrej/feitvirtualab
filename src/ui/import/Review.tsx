@@ -11,7 +11,7 @@ import type { Tr } from '../../catalog/types';
 import { deleteAttachment, getDraft, listAttachments, putAttachment, putDraft, putExercise } from '../../storage/db';
 import type { DraftRec } from '../../storage/db';
 import type { DraftSpec, Field, FieldValue } from '../../handout/spec';
-import { confirmField, included, setField, TEMPLATE_TITLES } from '../../handout/spec';
+import { confirmField, GUIDED_NOTES, included, setField, TEMPLATE_TITLES } from '../../handout/spec';
 import { buildBlueprint, missingFields, Missing } from '../../handout/build';
 import { parse as parseBool } from '../../logic/boolexpr';
 import { parseEng } from '../../core/units';
@@ -332,6 +332,7 @@ export default function Review() {
     if (f) showSource(f);
   };
   const title = String(spec.fields.find((f) => f.key === 'meta.title')?.value ?? draft.name);
+  const guided = spec.template === 'ld-guided' && spec.fields.find((f) => f.key === 'guided.lesson')?.value !== GUIDED_NOTES;
   const nReview = spec.fields.filter((f) => f.status === 'review').length;
 
   return (
@@ -457,7 +458,13 @@ export default function Review() {
                       ) : null}
                     </header>
                     <p className="small muted task-text">{tk.text.slice(0, 360)}</p>
-                    {fs.length ? <ul className="flist">{fs.filter((f) => inc || f.key.endsWith('.include')).map(row)}</ul> : <p className="small muted">{mk ? 'Само текст (без проверка).' : 'Text only (no check).'}</p>}
+                    {fs.length ? (
+                      <ul className="flist">{fs.filter((f) => inc || f.key.endsWith('.include')).map(row)}</ul>
+                    ) : guided ? (
+                      <p className="small muted">{mk ? 'Водени чекори од вградената вежба: „Покажи ми“ и автоматски проверки.' : 'Guided steps from the built-in lab: “Show me” and automatic checks.'}</p>
+                    ) : (
+                      <p className="small muted">{mk ? 'Само текст (без проверка).' : 'Text only (no check).'}</p>
+                    )}
                   </article>
                 );
               })}

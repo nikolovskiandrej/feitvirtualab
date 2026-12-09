@@ -2691,6 +2691,11 @@ code.lit {
   gap: 4px;
   min-height: 40px;
 }
+.appbar-credit {
+  color: var(--shell-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
 .appbar :focus-visible {
   outline: 2px solid #8ec5ff;
   outline-offset: 2px;

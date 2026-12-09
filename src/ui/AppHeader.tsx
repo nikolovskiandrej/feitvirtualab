@@ -53,6 +53,11 @@ export function AppHeader({ active }: { active: Screen }) {
         <label className="small motion">
           <input type="checkbox" checked={reducedMotion} onChange={(e) => S().set('reducedMotion', e.target.checked)} /> {t('reducedMotion')}
         </label>
+        {active === 'home' ? (
+          <span className="appbar-credit" data-testid="credit">
+            {mk ? 'направено од Андреј Николовски' : 'made by Andrej Nikolovski'}
+          </span>
+        ) : null}
       </div>
     </header>
   );
