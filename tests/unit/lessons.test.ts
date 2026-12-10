@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { runAnalysis } from '../../src/sim/run';
 import { LESSON_BY_ID, LIBRARY } from '../../src/lessons/library';
 import { validateExercise, type Exercise } from '../../src/lessons/schema';
-import { completeStep, demoStep, evaluateStep, isFinished, newProgress, recordRow, startWork, type EvalEnv, type LessonProgress } from '../../src/lessons/session';
+import { completeStep, demoStep, evaluateStep, isFinished, newProgress, recordRow, solvedAnswer, startWork, withSolvedAnswers, type EvalEnv, type LessonProgress } from '../../src/lessons/session';
+import { checkAnswer } from '../../src/lessons/checks';
 import { applyAction, applyActions, type Work } from '../../src/lessons/actions';
 import type { CheckOutcome } from '../../src/lessons/checks';
 
@@ -158,6 +159,31 @@ describe('authored labs that start from a circuit', () => {
     expect(bindFromWork(renamed, work, {}, ['RX'])).toEqual({}); // no role spec and no designator RX: left unbound
   });
 });
+
+describe('questions are shown solved (nothing is asked)', () => {
+  it('every built-in question has a solution that its own check accepts', () => {
+    for (const ex of LIBRARY)
+      for (const q of ex.questions ?? []) {
+        const v = solvedAnswer(q);
+        expect(v, `${ex.id} ${q.id}`).toBeDefined();
+        expect(checkAnswer(q, v).ok, `${ex.id} ${q.id}: ${v}`).toBe(true);
+      }
+  });
+  it('fills the step’s questions with their solutions, keeping a right answer and replacing a wrong one', () => {
+    const ex = LIBRARY.find((e) => e.steps.some((s) => (s.questions?.length ?? 0) > 0 && s.questions!.some((id) => ex_q(e, id)?.type === 'choice')))!;
+    const idx = ex.steps.findIndex((s) => s.questions?.some((id) => ex_q(ex, id)?.type === 'choice'));
+    const q = ex.steps[idx].questions!.map((id) => ex_q(ex, id)!).find((x) => x.type === 'choice')!;
+    const wrong = (q.choices ?? []).find((c) => !q.correct?.includes(c.id))!.id;
+    const p0 = { ...newProgress(ex), answers: { [q.id]: wrong } };
+    const p1 = withSolvedAnswers(ex, p0, idx);
+    expect(checkAnswer(q, p1.answers[q.id]).ok).toBe(true);
+    expect(withSolvedAnswers(ex, p1, idx)).toBe(p1); // nothing to change: the same object
+  });
+});
+
+function ex_q(ex: Exercise, id: string) {
+  return ex.questions?.find((q) => q.id === id);
+}
 
 describe('solved LD-6 walkthrough (pinned on the dashboard)', () => {
   const ex = LESSON_BY_ID['ld-6-resena'];

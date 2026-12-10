@@ -63,11 +63,11 @@ export function Home() {
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
   // the solved LD-6 walkthrough is pinned first in the project list, only in the author's unlocked browsers (owner.ts);
-  // its saved attempt (if any) is resumed from there
+  // its saved attempt (if any) is resumed from there. Elsewhere an attempt opened from a shared link is an ordinary project.
   const owner = isOwner();
   const solved = LESSON_BY_ID[LD6_SOLVED_ID];
   const solvedMeta = (metas ?? []).find((m) => m.lesson === LD6_SOLVED_ID);
-  const projects = (metas ?? []).filter((m) => m.lesson !== LD6_SOLVED_ID);
+  const projects = (metas ?? []).filter((m) => !owner || m.lesson !== LD6_SOLVED_ID);
   const openSolved = async () => {
     try {
       const p = solvedMeta ? await loadProject(solvedMeta.id) : null;

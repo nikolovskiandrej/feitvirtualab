@@ -487,6 +487,20 @@ deploy, do one last check on everything to check for bugs, after that you can co
 - Tests: `npm test` 277 ✓ (new owner.test.ts); e2e J20 (new: phone, locked/unlocked list, split guide) ✓, J19 (now
   unlocks first), J16 ✓.
 
+### 0.3.3 — the guide shows, it does not ask; „Копирај“ shares a lab (2026-12-10)
+- Guide (`LessonPanel.tsx`), desktop and phone: on top the step buttons (←, „Следен чекор“, „Покажи ми“, „Провери“,
+  hints; sticky while the guide scrolls), then the numbered steps, then the open step: text, explanation (always) and
+  „Решение“ for its questions (prompt → answer, why). No inputs; the lab title, modes and progress follow below.
+- `session.ts`: `solvedAnswer` / `withSolvedAnswers`: a check fills the step's questions with their solutions (a
+  right answer is kept); demos use them too. Store `nextStep()`: a step not done is performed (its demo, else a
+  check), then the next step opens, also when the check did not pass — „Следен чекор“ is never blocked.
+- „Копирај“ next to „Извези“ (built-in labs): copies `…/#/lab/<id>`; a lab opened from a link starts in „Покажи ми“.
+  `findExercise` no longer hides the solved LD-6: a shared link opens it in any browser (the dashboard pin stays
+  the author's only; elsewhere its attempt is an ordinary project).
+- Tests: unit (every built-in question's solution passes its own check; wrong answers replaced), owner test updated;
+  e2e helpers no longer type answers; J06 reads the solutions; J20 opens the shared solved link on a phone (buttons
+  above steps above the step, „Следен чекор“ three times).
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`

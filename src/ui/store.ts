@@ -13,7 +13,7 @@ import { suggestKind } from '../sim/run';
 import { SimClient } from '../worker/client';
 import { LessonClient } from '../worker/lessonClient';
 import type { Exercise } from '../lessons/schema';
-import { newProgress, startWork, completeStep, LessonMode, LessonProgress, StepResult } from '../lessons/session';
+import { newProgress, startWork, completeStep, withSolvedAnswers, LessonMode, LessonProgress, StepResult } from '../lessons/session';
 import type { Work } from '../lessons/actions';
 import type { CheckOutcome } from '../lessons/checks';
 import { emptySel, Selection, Clip } from './schematic/edit';
@@ -157,6 +157,8 @@ export interface State {
   startLesson(ex: Exercise, mode: LessonMode, resume?: Project): void;
   setLessonMode(m: LessonMode): void;
   gotoStep(i: number): void;
+  /** “Следен чекор”: a step not done yet is performed (Покажи ми) and checked, then the next one opens; never blocked */
+  nextStep(): Promise<void>;
   checkStep(silent?: boolean): Promise<void>;
   demo(): Promise<void>;
   undoDemo(): void;
@@ -610,9 +612,35 @@ export const useStore = create<State>((set, get) => {
       const v = Math.max(0, Math.min(i, max));
       set({ lesson: { ...L, view: v, last: null, note: null, error: null } });
     },
+    async nextStep() {
+      const L = get().lesson;
+      if (!L || L.busy) return;
+      const i = L.view;
+      const st = L.ex.steps[i];
+      if (!st) return;
+      // a step not done yet is performed (its demo, which checks it) or checked; a step that only reads passes its check
+      if (L.progress.mode !== 'review' && !L.progress.done[st.id]) {
+        if (st.demo?.length) await get().demo();
+        else await get().checkStep();
+      }
+      const cur = get().lesson;
+      if (!cur || cur.ex.id !== L.ex.id || i >= cur.ex.steps.length - 1) return;
+      if (cur.progress.mode === 'review') return get().gotoStep(i + 1);
+      stopCheckTimer();
+      set({ lesson: { ...cur, view: i + 1, last: null, note: null, error: null, progress: { ...cur.progress, step: Math.max(cur.progress.step, i + 1) } } });
+      markDirty();
+    },
     async checkStep(silent = false) {
       // “Провери” replaces the background re-check scheduled by the last edit
       if (!silent) stopCheckTimer();
+      // nothing is asked: the step's questions carry their solutions (see withSolvedAnswers)
+      if (!silent) {
+        const L0 = get().lesson;
+        if (L0) {
+          const p = withSolvedAnswers(L0.ex, L0.progress, L0.view);
+          if (p !== L0.progress) set({ lesson: { ...L0, progress: p } });
+        }
+      }
       const L = get().lesson;
       const w = workOf();
       if (!L || !w) return;
@@ -726,11 +754,17 @@ export const useStore = create<State>((set, get) => {
 });
 
 import { LESSON_BY_ID, SOLVED } from '../lessons/library';
-import { isOwner } from './owner';
 
+/** a built-in lab (the solved walkthroughs included: a shared link opens them in any browser; only the dashboard
+ *  pin is the author's, see owner.ts) or one imported in this browser */
 export function findExercise(id: string, custom: Exercise[]): Exercise | null {
-  if (SOLVED.some((e) => e.id === id) && !isOwner()) return null; // the author's own walkthroughs: see owner.ts
   return LESSON_BY_ID[id] ?? custom.find((e) => e.id === id) ?? null;
+}
+
+/** the address that opens a built-in lab in any browser (null for a lab imported only in this browser) */
+export function labLink(id: string): string | null {
+  if (!LESSON_BY_ID[id] && !SOLVED.some((e) => e.id === id)) return null;
+  return `${location.origin}${location.pathname}#/lab/${encodeURIComponent(id)}`;
 }
 
 /** restore persisted UI settings */

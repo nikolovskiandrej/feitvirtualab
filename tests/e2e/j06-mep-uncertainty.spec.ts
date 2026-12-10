@@ -128,9 +128,9 @@ test('J6 — MEP: loaded and ideal DMM readings, recorded results, uncertainty w
   await page.getByTestId('btn-home').click();
   await page.getByTestId('recent-item').first().locator('button.linkish').click();
   await expectStep(page, step);
-  const answers: Record<string, string> = { 'mep-mean': mean.toFixed(4), 'mep-ua': uA.toExponential(2), 'mep-ub': uB.toFixed(4) };
-  for (const [id, v] of Object.entries(answers)) await page.locator(`#q-${id}`).fill(v.replace('.', ','));
-  await page.locator('[data-testid="q-mep-acc"] input[value="bias"]').check();
+  // nothing is asked: the step shows its solutions (the mean of the readings among them) and the check uses them
+  expect(Math.abs(parseShown(await page.getByTestId('sol-mep-mean').locator('b').innerText()) - mean)).toBeLessThan(0.0005);
+  await expect(page.getByTestId('sol-mep-acc')).toBeVisible();
   const wwn = await checkStep(page);
   await expect(wwn, await wwn.innerText()).toHaveClass(/\bok\b/);
   await expect(page.getByTestId('lab-done')).toBeVisible();

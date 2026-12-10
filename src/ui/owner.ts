@@ -1,5 +1,6 @@
-// The author's own built-in work (the solved LD-6 walkthrough) is shown only in browsers unlocked once with the
-// author's private link, …/?kluc=<key>; everyone else sees only the projects saved in their own browser. Only the
+// The author's own built-in work (the solved LD-6 walkthrough) is pinned on the dashboard only in browsers unlocked once
+// with the author's private link, …/?kluc=<key>; everyone else sees only the projects saved in their own browser, and
+// opens the walkthrough only through a link the author shares (#/lab/ld-6-resena, the “Копирај” button). Only the
 // key's SHA-256 is in the code. The unlock is remembered in this browser (localStorage); …/?kluc=off locks it again.
 // This hides the work from other visitors; it is not encryption (the site has no accounts or server).
 export const OWNER_SHA256 = '341e8caadef5eaa6a73fe323fb96dd3043d010617ed3b4c6bdc8245ddd1ce310';

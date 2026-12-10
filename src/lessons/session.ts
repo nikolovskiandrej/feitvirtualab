@@ -7,8 +7,8 @@ import type { RunKind } from '../sim/run';
 import type { Tr } from '../catalog/types';
 import { applyAction, ActionState, Work } from './actions';
 import { Attempt, attemptFrom2d, attemptFromBench } from './attempt';
-import { CheckContext, CheckOutcome, evalCheck, evaluate, logicOf, readOutput, resolveEndpoint, SimFn, structuralPart, TableRecord } from './checks';
-import type { Action, Check, Endpoint, Exercise, Read, Step } from './schema';
+import { checkAnswer, CheckContext, CheckOutcome, evalCheck, evaluate, logicOf, readOutput, resolveEndpoint, SimFn, structuralPart, TableRecord } from './checks';
+import type { Action, Check, Endpoint, Exercise, Question, Read, Step } from './schema';
 
 const T = (mk: string, en: string): Tr => ({ mk, en });
 
@@ -246,9 +246,43 @@ export function demoStep(ex: Exercise, p: LessonProgress, work: Work, env: EvalE
   // questions answered by the demo
   for (const qid of step.questions ?? []) {
     const q = ex.questions?.find((x) => x.id === qid);
-    if (q?.demo !== undefined && st.answers[qid] === undefined) st.answers[qid] = q.demo;
+    const v = q ? solvedAnswer(q) : undefined;
+    if (v !== undefined && st.answers[qid] === undefined) st.answers[qid] = v;
   }
   return { work: w, progress: { ...prog, roles: st.roles, answers: st.answers } };
+}
+
+/** the answer the guide shows for a question (nothing is asked: the solution is part of the step's explanation) */
+export function solvedAnswer(q: Question): string | undefined {
+  if (q.demo !== undefined) return q.demo;
+  switch (q.type) {
+    case 'choice':
+      return q.correct?.length ? [...q.correct].sort().join(',') : undefined;
+    case 'expr':
+      return q.expr?.equals;
+    case 'number': {
+      const e = q.expect;
+      const v = e?.value ?? (e?.min !== undefined && e?.max !== undefined ? (e.min + e.max) / 2 : (e?.min ?? e?.max));
+      return v === undefined ? undefined : String(v);
+    }
+    default:
+      return q.explain?.mk ?? '✓';
+  }
+}
+
+/** the step's questions answered with their solutions (an answer already given is kept when it is right) */
+export function withSolvedAnswers(ex: Exercise, p: LessonProgress, idx: number): LessonProgress {
+  const answers = { ...p.answers };
+  let changed = false;
+  for (const qid of ex.steps[idx]?.questions ?? []) {
+    const q = ex.questions?.find((x) => x.id === qid);
+    const v = q ? solvedAnswer(q) : undefined;
+    if (q && v !== undefined && !checkAnswer(q, answers[qid]).ok) {
+      answers[qid] = v;
+      changed = true;
+    }
+  }
+  return changed ? { ...p, answers } : p;
 }
 
 /** mark the current step done (when it passes) and move on */

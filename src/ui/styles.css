@@ -1430,6 +1430,46 @@ table.selftest td.small {
   gap: 6px;
   margin-top: 8px;
 }
+/* the step buttons stay on top of the guide while it scrolls (desktop and phone) */
+.lesson-actions {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  align-items: center;
+  margin: -8px -10px 4px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.lesson-actions button {
+  min-height: 32px;
+}
+.lesson > .lesson-head {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.lesson > .lesson-head:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.solutions {
+  margin: 8px 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--ok);
+  background: var(--panel2);
+  border-radius: 0 4px 4px 0;
+}
+.solutions h6 {
+  margin: 0 0 4px;
+}
+.solution p {
+  margin: 2px 0;
+}
+.solution + .solution {
+  margin-top: 6px;
+}
 .hint {
   background: var(--warn-soft);
   border-left: 3px solid #e6c46a;

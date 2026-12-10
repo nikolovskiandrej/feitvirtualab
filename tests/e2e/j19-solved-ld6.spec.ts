@@ -23,7 +23,7 @@ test('J19 — solved LD-6: pinned first among the projects, followed step by ste
   for (let i = 0; i < ex.steps.length; i++) {
     const step = ex.steps[i];
     await expectStep(page, step);
-    await expect(page.locator('[data-testid="step"] .question, [data-testid^="q-"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="step"] .question, [data-testid^="q-"], [data-testid^="sol-"]')).toHaveCount(0);
     if (step.demo?.length) {
       await page.getByTestId('btn-demo').click();
       if (i === ex.steps.length - 1) break;

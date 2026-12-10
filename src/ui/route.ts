@@ -1,6 +1,6 @@
 // Address-bar routes for the screens around the workbench. `#/library`, `#/draft/<id>` and `#/tools/<tool>` follow
 // the screen; `#/project/<id>` and `#/lab/<id>` are direct links that open a saved project or a lab (its latest
-// saved attempt, otherwise a new practice attempt). The workbench itself does not write the address, so a reload
+// saved attempt, otherwise a new attempt in “Покажи ми”: a shared lab link is followed step by step). The workbench itself does not write the address, so a reload
 // returns to the dashboard, where recovery notices and recent work are shown. Other fragments (`#main`) are ignored.
 import type { Screen, State } from './store';
 import { findExercise, useStore } from './store';
@@ -76,7 +76,7 @@ export async function applyRoute(r: Route): Promise<boolean> {
       const saved = (await listProjects().catch(() => [])).find((m) => m.lesson === ex.id);
       const p = saved ? await loadProject(saved.id).catch(() => null) : null;
       if (p) S().openProject(p);
-      else S().startLesson(ex, 'practice');
+      else S().startLesson(ex, 'demo');
       return true;
     }
   }

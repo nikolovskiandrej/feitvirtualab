@@ -352,23 +352,6 @@ function point2d(ctx: ReplayCtx, p: { role: string; pin: string } | Pt): Pt {
   return p;
 }
 
-async function answerQuestion(page: Page, ex: Exercise, id: string, value?: string): Promise<void> {
-  const q = ex.questions?.find((x) => x.id === id);
-  if (!q) throw new Error(`no question ${id}`);
-  const v = value ?? q.demo;
-  if (v === undefined) throw new Error(`question ${id} has no demo answer`);
-  const box = page.getByTestId(`q-${id}`);
-  if (q.type === 'choice') {
-    const ids = v.split(',').map((x) => x.trim());
-    for (const c of q.choices ?? []) {
-      const inp = box.locator(`input[value="${c.id}"]`);
-      if ((await inp.getAttribute('type')) === 'radio') {
-        if (ids.includes(c.id)) await inp.check();
-      } else await inp.setChecked(ids.includes(c.id));
-    }
-  } else await box.locator('input, textarea').first().fill(v);
-}
-
 /** perform one demo action through the UI */
 export async function uiAction(page: Page, ctx: ReplayCtx, a: Action): Promise<void> {
   const board = ctx.board!;
@@ -481,7 +464,7 @@ export async function uiAction(page: Page, ctx: ReplayCtx, a: Action): Promise<v
       return;
     }
     case 'answer':
-      return answerQuestion(page, ctx.ex, a.id, a.value);
+      return; // nothing is asked: the guide shows the solution and the check answers with it
     case 'place2d': {
       const r = await place2d(page, a.type, { x: a.x, y: a.y }, a.rot ?? 0, a.flip ?? false, a.params as Record<string, string> | undefined);
       ctx.roles.set(a.role, r.ref);
@@ -511,12 +494,10 @@ export function ranKind(c: Check | undefined): string | null {
   return null;
 }
 
-/** perform a step's demonstration actions and answers through the UI (as a learner would) */
+/** perform a step's demonstration actions through the UI (as a learner would; questions carry their solutions) */
 export async function doStep(page: Page, ctx: ReplayCtx, step: Step, skip: (a: Action, i: number) => boolean = () => false): Promise<void> {
   const acts = step.demo ?? [];
   for (let i = 0; i < acts.length; i++) if (!skip(acts[i], i)) await uiAction(page, ctx, acts[i]);
-  const answered = new Set(acts.filter((a) => a.op === 'answer').map((a) => (a as { id: string }).id));
-  for (const q of step.questions ?? []) if (!answered.has(q)) await answerQuestion(page, ctx.ex, q);
   // a learner who sets up an analysis presses “Симулирај” to see it, even where the check simulates on its own
   if (ranKind(step.check) || step.kind === 'run' || acts.some((a) => a.op === 'analysis')) await runAndWait(page);
 }

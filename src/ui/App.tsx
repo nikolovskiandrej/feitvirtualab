@@ -1,7 +1,7 @@
 // Application shell: home and tool screens, and the workbench (toolbar, library, canvas, inspector/guide,
 // results, status bar). Panels are resizable and collapsible; narrow screens show one region at a time.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useStore, isStale, openDiagnosis } from './store';
+import { useStore, isStale, openDiagnosis, labLink } from './store';
 import { t } from '../i18n/i18n';
 import { Home } from './Home';
 import { Library } from './Library';
@@ -89,6 +89,19 @@ function Toolbar() {
   const kind: RunKind = project.doc.analysis.kind;
   const running = run.status === 'running';
   const exportNow = async () => downloadText(`${safeName(project.title)}.feitlab.json`, await exportProject({ ...project, lesson: S().lesson?.progress ?? project.lesson }, APP_VERSION));
+  // “Копирај”: the link that opens this lab in anyone's browser (a built-in lab; their progress stays in their browser)
+  const lessonId = useStore((s) => s.lesson?.ex.id);
+  const link = lessonId ? labLink(lessonId) : null;
+  const [copied, setCopied] = useState(false);
+  const copyLink = async () => {
+    if (!link) return;
+    const ok = await copyText(link);
+    S().say(ok ? (locale === 'mk' ? `Линкот е копиран: ${link}` : `Link copied: ${link}`) : locale === 'mk' ? `Копирањето не успеа. Линк: ${link}` : `Copy failed. Link: ${link}`);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
   return (
     <header className="toolbar" role="toolbar" aria-label={locale === 'mk' ? 'Алатки' : 'Tools'}>
       <button className="tb home" onClick={() => S().closeProject()} title={t('home')} aria-label={t('home')} data-testid="btn-home">
@@ -203,6 +216,11 @@ function Toolbar() {
       <button className="tb" onClick={() => void exportNow()} title={t('exportFile')} data-testid="btn-export">
         ⇩ {t('exportFile')}
       </button>
+      {link ? (
+        <button className="tb" onClick={() => void copyLink()} title={locale === 'mk' ? `Копирај линк до вежбата: ${link}` : `Copy the lab's link: ${link}`} data-testid="btn-copy-link" data-link={link}>
+          {copied ? `✓ ${locale === 'mk' ? 'Копирано' : 'Copied'}` : `⧉ ${locale === 'mk' ? 'Копирај' : 'Copy'}`}
+        </button>
+      ) : null}
       <div className="seg small" role="group" aria-label={t('language')}>
         <button className={locale === 'mk' ? 'on' : ''} aria-pressed={locale === 'mk'} onClick={() => S().setLocale('mk')}>
           МК
@@ -488,4 +506,27 @@ export function App() {
       </div>
     </div>
   );
+}
+
+/** put text on the clipboard (the Clipboard API, otherwise a hidden text field and the copy command) */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 }

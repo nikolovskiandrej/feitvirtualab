@@ -1,14 +1,16 @@
-// Guided-lab panel (right side). Modes: Покажи ми (demo), Пробај сам (practice), Преглед (review) and Слободно
-// составување (free build with the lab's parts). Every check runs in the lesson worker against the learner's own
-// document; the result is shown as Што / Зошто / Што следно with the evidence the checker produced.
+// Guided-lab panel (right side, also the guide under the bench on a phone). From the top: the step buttons
+// (Следен чекор, Покажи ми, …), the numbered steps, then the open step with its explanation and the solutions of its
+// questions: nothing is asked, and “Следен чекор” is never blocked (a step not done yet is performed and checked on
+// the way). Modes: Покажи ми (demo), Пробај сам (practice), Преглед (review) and Слободно составување (free build with
+// the lab's parts). Every check runs in the lesson worker against the learner's own document; the result is shown as
+// Што / Зошто / Што следно with the evidence the checker produced.
 import { useMemo, useState } from 'react';
 import katex from 'katex';
 import { useStore } from '../store';
 import { t, tr, SUBJECT_TITLES } from '../../i18n/i18n';
 import { FORMULA_BY_ID, FormulaCard } from '../../learn/formulas';
 import type { Check, Exercise, MeasureTable, Question, Step } from '../../lessons/schema';
-import { isFinished, LessonMode, StepResult } from '../../lessons/session';
-import { checkAnswer, CheckOutcome } from '../../lessons/checks';
+import { isFinished, LessonMode, solvedAnswer, StepResult } from '../../lessons/session';
 import { formatEng } from '../../core/units';
 import { COMPONENT_BY_TYPE } from '../../catalog/components';
 import { FindingCard, useFindings } from '../Results';
@@ -104,71 +106,42 @@ function stepStatus(ex: Exercise, done: Record<string, string>, i: number, cur: 
   return i < cur ? 'open' : 'locked';
 }
 
-// ───────────── questions ─────────────
+// ───────────── solutions (the questions, answered) ─────────────
 
-function QuestionView({ q, value, onChange, verdict, disabled, showExplain }: { q: Question; value: string; onChange: (v: string) => void; verdict: CheckOutcome | undefined; disabled: boolean; showExplain: boolean }) {
+/** the answer of a question as the guide shows it */
+export function solutionText(q: Question, locale: Locale): string {
+  if (q.type === 'choice') {
+    const right = (q.choices ?? []).filter((c) => q.correct?.includes(c.id)).map((c) => tr(c.text, locale));
+    if (right.length) return right.join('; ');
+  }
+  const v = solvedAnswer(q);
+  if (v === undefined || (q.type === 'text' && q.demo === undefined)) return '';
+  if (q.type === 'number') return `${locale === 'mk' ? v.replace('.', ',') : v.replace(',', '.')}${q.unit ? ` ${q.unit}` : ''}`;
+  return v;
+}
+
+function SolutionView({ q }: { q: Question }) {
   const locale = useStore((s) => s.locale) as Locale;
-  const id = `q-${q.id}`;
-  const multi = (q.correct?.length ?? 0) > 1;
-  const sel = new Set(value.split(',').map((x) => x.trim()).filter(Boolean));
+  const ans = solutionText(q, locale);
   return (
-    <fieldset className={`question${verdict ? (verdict.ok ? ' ok' : ' bad') : ''}`} data-testid={id}>
-      <legend>
+    <div className="solution" data-testid={`sol-${q.id}`}>
+      <p>
         <Rich text={tr(q.prompt, locale)} />
-      </legend>
-      {q.type === 'number' ? (
-        <div className="row">
-          <input id={id} inputMode="decimal" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={tr(q.prompt, locale)} placeholder={locale === 'mk' ? 'на пр. 4,7k или 0,25' : 'e.g. 4.7k or 0.25'} />
-          {q.unit ? (
-            <span className="unit">
-              <Unit u={q.unit} />
-            </span>
-          ) : null}
-        </div>
-      ) : q.type === 'expr' ? (
-        <>
-          <input id={id} className="mono" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={tr(q.prompt, locale)} placeholder="A'B + AB'" spellCheck={false} />
-          <p className="muted small">
-            {locale === 'mk' ? 'Променливи: ' : 'Variables: '}
-            {q.expr?.vars.join(', ')} · {locale === 'mk' ? 'И: · или AB, ИЛИ: +, НЕ: ’ или !, XOR: ^' : "AND: · or AB, OR: +, NOT: ' or !, XOR: ^"}
-          </p>
-        </>
-      ) : q.type === 'choice' ? (
-        <div className="choices" role={multi ? 'group' : 'radiogroup'}>
-          {q.choices?.map((c) => (
-            <label key={c.id}>
-              <input
-                type={multi ? 'checkbox' : 'radio'}
-                name={id}
-                value={c.id}
-                disabled={disabled}
-                checked={sel.has(c.id)}
-                onChange={(e) => {
-                  if (!multi) return onChange(c.id);
-                  const n = new Set(sel);
-                  if (e.target.checked) n.add(c.id);
-                  else n.delete(c.id);
-                  onChange([...n].sort().join(','));
-                }}
-              />{' '}
-              <Rich text={tr(c.text, locale)} />
-            </label>
-          ))}
-        </div>
-      ) : (
-        <textarea id={id} rows={3} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={tr(q.prompt, locale)} maxLength={400} />
-      )}
-      {verdict ? (
-        <p className={`verdict ${verdict.ok ? 'ok' : 'bad'}`}>
-          <Rich text={tr(verdict.detail, locale)} />
-        </p>
-      ) : null}
-      {showExplain && q.explain ? (
+        {ans ? (
+          <>
+            {' → '}
+            <b>
+              <Rich text={ans} />
+            </b>
+          </>
+        ) : null}
+      </p>
+      {q.explain ? (
         <p className="muted small">
           <Rich text={tr(q.explain, locale)} />
         </p>
       ) : null}
-    </fieldset>
+    </div>
   );
 }
 
@@ -415,7 +388,7 @@ export function LessonPanel() {
   const L = useStore((s) => s.lesson);
   const locale = useStore((s) => s.locale) as Locale;
   const project = useStore((s) => s.project);
-  const [overview, setOverview] = useState(true);
+  const [overview, setOverview] = useState(false);
   const S = useStore.getState;
   if (!L || !project) return <FreeGuide />;
   const ex = L.ex;
@@ -426,26 +399,15 @@ export function LessonPanel() {
   const nDone = ex.steps.filter((s) => s.check && done[s.id]).length;
   const finished = isFinished(ex, L.progress);
   const status = step ? stepStatus(ex, done, L.view, L.progress.step) : 'locked';
-  const answers = L.progress.answers;
   const card = step?.formula ? FORMULA_BY_ID[step.formula] : undefined;
   const hints = step?.hints ?? [];
   const shownHints = step ? (L.progress.hints[step.id] ?? 0) : 0;
   const last = L.last && step && L.last.step.id === step.id ? L.last : null;
-  // answer verdicts appear once the step has been checked (computed locally: answers need no simulation)
-  const verdictFor = (q: Question): CheckOutcome | undefined => (last || done[step.id] ? checkAnswer(q, answers[q.id]) : undefined);
   const rk = ranKind(step?.check);
   const table = step?.table ? ex.tables?.find((x) => x.id === step.table) : undefined;
   const sections: string[] = [];
   for (const s of ex.steps) if (s.section && !sections.includes(s.section)) sections.push(s.section);
 
-  const next = async () => {
-    const cur = S().lesson;
-    if (!cur) return;
-    const st = cur.ex.steps[cur.view];
-    if (!cur.progress.done[st.id]) await S().checkStep();
-    const after = S().lesson;
-    if (after && after.progress.done[st.id] && after.view < after.ex.steps.length - 1) S().gotoStep(after.view + 1);
-  };
   const setMode = (m: LessonMode) => S().setLessonMode(m);
   const modeBtn = (m: LessonMode, label: string) => (
     <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)} data-testid={`mode-${m}`}>
@@ -453,34 +415,172 @@ export function LessonPanel() {
     </button>
   );
 
+  const head = (
+    <header className="lesson-head">
+      <div className="muted small">
+        {ex.subject} — {tr(SUBJECT_TITLES[ex.subject], locale)}
+        {ex.number ? ` · ${ex.number}` : ''}
+      </div>
+      <h3>
+        <Rich text={tr(ex.title, locale)} />
+      </h3>
+      <span className={`badge ${ex.sourceBacked ? 'src' : 'orig'}`} title={ex.sources.map((s) => s.doc).join('\n')}>
+        {ex.sourceBacked ? t('sourceBacked') : t('original')}
+      </span>
+      <div className="modes seg" role="group" aria-label={locale === 'mk' ? 'Режим' : 'Mode'}>
+        {modeBtn('demo', t('modeDemo'))}
+        {modeBtn('practice', t('modePractice'))}
+        {modeBtn('review', t('modeReview'))}
+        {modeBtn('free', t('modeFree'))}
+      </div>
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={nChecks} aria-valuenow={nDone} aria-label={locale === 'mk' ? 'Напредок' : 'Progress'}>
+        <i style={{ width: `${nChecks ? (100 * nDone) / nChecks : 0}%` }} />
+        <span>
+          {nDone}/{nChecks}
+        </span>
+      </div>
+    </header>
+  );
+
+  if (mode === 'free')
+    return (
+      <div className="lesson" data-testid="lesson-panel">
+        {head}
+        <div className="pad">
+          <p>{locale === 'mk' ? 'Слободно составување: користете ги деловите од вежбата и составете го колото по свое. Проверките на чекорите не се прикажуваат; дијагнозата подолу се однесува на вашето коло.' : 'Free build: use the lab’s parts and build the circuit your own way. Step checks are hidden; the diagnosis below refers to your circuit.'}</p>
+          <FreeGuide embedded />
+        </div>
+        <Overview ex={ex} open={overview} onToggle={() => setOverview(!overview)} />
+      </div>
+    );
+
+  const qs = (step?.questions ?? []).map((qid) => ex.questions?.find((x) => x.id === qid)).filter((q): q is Question => !!q);
   return (
     <div className="lesson" data-testid="lesson-panel">
-      <header className="lesson-head">
-        <div className="muted small">
-          {ex.subject} — {tr(SUBJECT_TITLES[ex.subject], locale)}
-          {ex.number ? ` · ${ex.number}` : ''}
+      {step ? (
+        <div className="step-actions lesson-actions" role="group" aria-label={locale === 'mk' ? 'Чекор' : 'Step'}>
+          <button onClick={() => S().gotoStep(L.view - 1)} disabled={L.view === 0} aria-label={t('prev')} title={t('prev')}>
+            ←
+          </button>
+          {L.view < ex.steps.length - 1 ? (
+            <button className="primary" onClick={() => void S().nextStep()} disabled={!!L.busy} data-testid="btn-next">
+              {t('next')} →
+            </button>
+          ) : null}
+          {mode !== 'review' && step.demo?.length ? (
+            <button onClick={() => void S().demo()} disabled={!!L.busy} data-testid="btn-demo">
+              {t('modeDemo')}
+            </button>
+          ) : null}
+          {L.demoUndo ? (
+            <button onClick={() => S().undoDemo()} data-testid="btn-undo-demo">
+              {t('undoDemo')}
+            </button>
+          ) : null}
+          {step.check ? (
+            <button onClick={() => void S().checkStep()} disabled={!!L.busy} data-testid="btn-check">
+              {L.busy === 'evaluate' ? t('running') : t('check')}
+            </button>
+          ) : null}
+          {hints.length > shownHints && mode !== 'review' ? (
+            <button onClick={() => S().revealHint()} data-testid="btn-hint">
+              {shownHints ? t('moreHint') : t('hint')} ({shownHints}/{hints.length})
+            </button>
+          ) : null}
+          {L.busy && L.busy !== 'evaluate' ? <span className="muted small">{t('running')}</span> : null}
         </div>
-        <h3>
-          <Rich text={tr(ex.title, locale)} />
-        </h3>
-        <span className={`badge ${ex.sourceBacked ? 'src' : 'orig'}`} title={ex.sources.map((s) => s.doc).join('\n')}>
-          {ex.sourceBacked ? t('sourceBacked') : t('original')}
-        </span>
-        <div className="modes seg" role="group" aria-label={locale === 'mk' ? 'Режим' : 'Mode'}>
-          {modeBtn('demo', t('modeDemo'))}
-          {modeBtn('practice', t('modePractice'))}
-          {modeBtn('review', t('modeReview'))}
-          {modeBtn('free', t('modeFree'))}
-        </div>
-        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={nChecks} aria-valuenow={nDone} aria-label={locale === 'mk' ? 'Напредок' : 'Progress'}>
-          <i style={{ width: `${nChecks ? (100 * nDone) / nChecks : 0}%` }} />
-          <span>
-            {nDone}/{nChecks}
-          </span>
-        </div>
-      </header>
+      ) : null}
 
-      <Overview ex={ex} open={overview} onToggle={() => setOverview(!overview)} />
+      <ol className="steps" aria-label={locale === 'mk' ? 'Чекори' : 'Steps'}>
+        {ex.steps.map((s, i) => {
+          const st = stepStatus(ex, done, i, L.progress.step);
+          const reach = mode === 'review' || i <= L.progress.step;
+          const sec = s.section && (i === 0 || ex.steps[i - 1].section !== s.section) ? sections.indexOf(s.section) + 1 : 0;
+          return (
+            <li key={s.id} className={`${st}${i === L.view ? ' viewing' : ''}`}>
+              {sec ? (
+                <div className="section" title={s.section}>
+                  {locale === 'mk' ? 'Дел' : 'Part'} {sec}
+                </div>
+              ) : null}
+              <button disabled={!reach} onClick={() => S().gotoStep(i)} aria-current={i === L.view ? 'step' : undefined}>
+                <span className="st" aria-hidden>
+                  {st === 'done' ? '✓' : st === 'current' ? '●' : '○'}
+                </span>
+                <span className="n">{i + 1}.</span> <span className="k">{KIND_TEXT[s.kind][locale]}</span>
+                <span className="sr-only">{st === 'done' ? (locale === 'mk' ? ' завршен' : ' done') : ''}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {step ? (
+        <article className={`step ${status}`} data-testid="step" data-step={step.id}>
+          <h4>
+            {locale === 'mk' ? 'Чекор' : 'Step'} {L.view + 1}/{ex.steps.length} · {KIND_TEXT[step.kind][locale]}
+            {done[step.id] ? <span className="badge ok">✓</span> : null}
+          </h4>
+          <p className="instr" data-testid="step-text">
+            <Rich text={tr(step.text, locale)} />
+          </p>
+          {step.explain ? (
+            <p className="explain">
+              <Rich text={tr(step.explain, locale)} />
+            </p>
+          ) : null}
+          {qs.length ? (
+            <section className="solutions" aria-label={locale === 'mk' ? 'Решение' : 'Solution'}>
+              <h6>{locale === 'mk' ? 'Решение' : 'Solution'}</h6>
+              {qs.map((q) => (
+                <SolutionView key={q.id} q={q} />
+              ))}
+            </section>
+          ) : null}
+          <SourceRefs ex={ex} step={step} locale={locale} />
+          {card ? <Formula card={card} /> : null}
+
+          {(step.kind === 'set' || step.kind === 'run') && !project.bench ? (
+            <div className="inline-analysis">
+              <AnalysisPanel />
+            </div>
+          ) : null}
+          {project.bench && (step.kind === 'set' || step.kind === 'measure' || step.kind === 'power' || step.kind === 'observe') ? (
+            <button
+              className="mini"
+              onClick={() => {
+                S().set('bottomTab', 'instr');
+                S().set('panels', { ...S().panels, bottom: true });
+                S().set('mobileTab', 'bottom');
+              }}
+            >
+              {locale === 'mk' ? 'Отвори ги инструментите' : 'Open the instruments'}
+            </button>
+          ) : null}
+          {rk ? (
+            <button className="mini" onClick={() => S().runNow(rk)} data-testid="step-run">
+              {t('run')}: {t(('an.' + rk) as 'an.op')}
+            </button>
+          ) : null}
+
+          {table ? <TableView table={table} showExpect /> : null}
+
+          {mode === 'review' ? <ReviewInfo step={step} /> : null}
+
+          {hints.slice(0, shownHints).map((h, i) => (
+            <p key={i} className="hint" role="note">
+              💡 <Rich text={tr(h, locale)} />
+            </p>
+          ))}
+
+          {L.error ? (
+            <p className="err" role="alert">
+              {L.error}
+            </p>
+          ) : null}
+          {last ? <CheckResult r={last} ex={ex} /> : null}
+        </article>
+      ) : null}
 
       {finished ? (
         <div className="banner ok" role="status" data-testid="lab-done">
@@ -488,141 +588,8 @@ export function LessonPanel() {
         </div>
       ) : null}
 
-      {mode === 'free' ? (
-        <div className="pad">
-          <p>{locale === 'mk' ? 'Слободно составување: користете ги деловите од вежбата и составете го колото по свое. Проверките на чекорите не се прикажуваат; дијагнозата подолу се однесува на вашето коло.' : 'Free build: use the lab’s parts and build the circuit your own way. Step checks are hidden; the diagnosis below refers to your circuit.'}</p>
-          <FreeGuide embedded />
-        </div>
-      ) : (
-        <>
-          <ol className="steps" aria-label={locale === 'mk' ? 'Чекори' : 'Steps'}>
-            {ex.steps.map((s, i) => {
-              const st = stepStatus(ex, done, i, L.progress.step);
-              const reach = mode === 'review' || i <= L.progress.step;
-              const sec = s.section && (i === 0 || ex.steps[i - 1].section !== s.section) ? sections.indexOf(s.section) + 1 : 0;
-              return (
-                <li key={s.id} className={`${st}${i === L.view ? ' viewing' : ''}`}>
-                  {sec ? (
-                    <div className="section" title={s.section}>
-                      {locale === 'mk' ? 'Дел' : 'Part'} {sec}
-                    </div>
-                  ) : null}
-                  <button disabled={!reach} onClick={() => S().gotoStep(i)} aria-current={i === L.view ? 'step' : undefined}>
-                    <span className="st" aria-hidden>
-                      {st === 'done' ? '✓' : st === 'current' ? '●' : '○'}
-                    </span>
-                    <span className="n">{i + 1}.</span> <span className="k">{KIND_TEXT[s.kind][locale]}</span>
-                    <span className="sr-only">{st === 'done' ? (locale === 'mk' ? ' завршен' : ' done') : ''}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-
-          {step ? (
-            <article className={`step ${status}`} data-testid="step" data-step={step.id}>
-              <h4>
-                {locale === 'mk' ? 'Чекор' : 'Step'} {L.view + 1}/{ex.steps.length} · {KIND_TEXT[step.kind][locale]}
-                {done[step.id] ? <span className="badge ok">✓</span> : null}
-              </h4>
-              <p className="instr" data-testid="step-text">
-                <Rich text={tr(step.text, locale)} />
-              </p>
-              <SourceRefs ex={ex} step={step} locale={locale} />
-              {step.explain && (mode !== 'practice' || done[step.id] || shownHints > 0) ? (
-                <p className="explain">
-                  <Rich text={tr(step.explain, locale)} />
-                </p>
-              ) : null}
-              {card ? <Formula card={card} /> : null}
-
-              {(step.kind === 'set' || step.kind === 'run') && !project.bench ? (
-                <div className="inline-analysis">
-                  <AnalysisPanel />
-                </div>
-              ) : null}
-              {project.bench && (step.kind === 'set' || step.kind === 'measure' || step.kind === 'power' || step.kind === 'observe') ? (
-                <button
-                  className="mini"
-                  onClick={() => {
-                    S().set('bottomTab', 'instr');
-                    S().set('panels', { ...S().panels, bottom: true });
-                    S().set('mobileTab', 'bottom');
-                  }}
-                >
-                  {locale === 'mk' ? 'Отвори ги инструментите' : 'Open the instruments'}
-                </button>
-              ) : null}
-              {rk ? (
-                <button className="mini" onClick={() => S().runNow(rk)} data-testid="step-run">
-                  {t('run')}: {t(('an.' + rk) as 'an.op')}
-                </button>
-              ) : null}
-
-              {step.questions?.map((qid) => {
-                const q = ex.questions?.find((x) => x.id === qid);
-                if (!q) return null;
-                return <QuestionView key={qid} q={q} value={answers[qid] ?? ''} onChange={(v) => S().setAnswer(qid, v)} verdict={verdictFor(q)} disabled={mode === 'review'} showExplain={!!done[step.id] || mode === 'review'} />;
-              })}
-
-              {table ? <TableView table={table} showExpect={mode === 'review' || !!done[step.id]} /> : null}
-
-              {mode === 'review' ? <ReviewInfo step={step} /> : null}
-
-              {hints.slice(0, shownHints).map((h, i) => (
-                <p key={i} className="hint" role="note">
-                  💡 <Rich text={tr(h, locale)} />
-                </p>
-              ))}
-
-              <div className="step-actions">
-                {mode !== 'review' && step.demo?.length ? (
-                  <button className={mode === 'demo' ? 'primary' : ''} onClick={() => void S().demo()} disabled={!!L.busy} data-testid="btn-demo">
-                    {t('modeDemo')}
-                  </button>
-                ) : null}
-                {L.demoUndo ? (
-                  <button onClick={() => S().undoDemo()} data-testid="btn-undo-demo">
-                    {t('undoDemo')}
-                  </button>
-                ) : null}
-                {step.check ? (
-                  <button className={mode === 'practice' && !done[step.id] ? 'primary' : ''} onClick={() => void S().checkStep()} disabled={!!L.busy} data-testid="btn-check">
-                    {L.busy === 'evaluate' ? t('running') : t('check')}
-                  </button>
-                ) : null}
-                {hints.length > shownHints && mode !== 'review' ? (
-                  <button onClick={() => S().revealHint()} data-testid="btn-hint">
-                    {shownHints ? t('moreHint') : t('hint')} ({shownHints}/{hints.length})
-                  </button>
-                ) : null}
-                <span className="spacer" />
-                <button onClick={() => S().gotoStep(L.view - 1)} disabled={L.view === 0} aria-label={t('prev')}>
-                  ←
-                </button>
-                {L.view < ex.steps.length - 1 ? (
-                  <button
-                    className={done[step.id] || !step.check ? 'primary' : ''}
-                    onClick={() => (mode === 'review' ? S().gotoStep(L.view + 1) : void next())}
-                    disabled={!!L.busy || (mode !== 'review' && !!step.check && !done[step.id])}
-                    data-testid="btn-next"
-                    title={mode !== 'review' && step.check && !done[step.id] ? (locale === 'mk' ? 'Прво исполнете го чекорот (Провери).' : 'Complete the step first (Check).') : undefined}
-                  >
-                    {t('next')} →
-                  </button>
-                ) : null}
-              </div>
-              {L.busy && L.busy !== 'evaluate' ? <p className="muted small">{t('running')}</p> : null}
-              {L.error ? (
-                <p className="err" role="alert">
-                  {L.error}
-                </p>
-              ) : null}
-              {last ? <CheckResult r={last} ex={ex} /> : null}
-            </article>
-          ) : null}
-        </>
-      )}
+      {head}
+      <Overview ex={ex} open={overview} onToggle={() => setOverview(!overview)} />
     </div>
   );
 }
