@@ -1444,6 +1444,13 @@ table.selftest td.small {
 .lesson-actions button {
   min-height: 32px;
 }
+.lesson-actions .btn-restart {
+  margin-left: auto;
+}
+.btn-restart.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
 .lesson > .lesson-head {
   margin-top: 12px;
   padding-top: 8px;

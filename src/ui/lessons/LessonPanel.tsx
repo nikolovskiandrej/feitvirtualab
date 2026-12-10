@@ -4,7 +4,7 @@
 // the way). Modes: Покажи ми (demo), Пробај сам (practice), Преглед (review) and Слободно составување (free build with
 // the lab's parts). Every check runs in the lesson worker against the learner's own document; the result is shown as
 // Што / Зошто / Што следно with the evidence the checker produced.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import katex from 'katex';
 import { useStore } from '../store';
 import { t, tr, SUBJECT_TITLES } from '../../i18n/i18n';
@@ -488,6 +488,7 @@ export function LessonPanel() {
             </button>
           ) : null}
           {L.busy && L.busy !== 'evaluate' ? <span className="muted small">{t('running')}</span> : null}
+          <RestartButton />
         </div>
       ) : null}
 
@@ -584,13 +585,41 @@ export function LessonPanel() {
 
       {finished ? (
         <div className="banner ok" role="status" data-testid="lab-done">
-          ✓ {t('labDone')}. {locale === 'mk' ? 'Можете да ги прегледате чекорите и мерењата во „Преглед“.' : 'You can revisit the steps and measurements in “Review”.'}
+          ✓ {t('labDone')}. {locale === 'mk' ? 'Можете да ги прегледате чекорите и мерењата во „Преглед“ или да ја почнете вежбата од почеток.' : 'You can revisit the steps and measurements in “Review”, or start the lab over.'}{' '}
+          <RestartButton />
         </div>
       ) : null}
 
       {head}
       <Overview ex={ex} open={overview} onToggle={() => setOverview(!overview)} />
     </div>
+  );
+}
+
+/** „Од почеток“: puts the lab back to its first step with the board as handed out. A lab with work in it asks once more
+ *  (the button turns into “Sure?” for a few seconds); a lab not touched yet restarts at once */
+function RestartButton() {
+  const L = useStore((s) => s.lesson)!;
+  const [armed, setArmed] = useState(false);
+  const touched = L.progress.step > 0 || Object.keys(L.progress.done).length > 0;
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(id);
+  }, [armed]);
+  return (
+    <button
+      className={`btn-restart${armed ? ' danger' : ''}`}
+      disabled={!!L.busy}
+      data-testid="btn-restart"
+      onClick={() => {
+        if (touched && !armed) return setArmed(true);
+        setArmed(false);
+        useStore.getState().restartLesson();
+      }}
+    >
+      {armed ? t('labRestartSure') : t('labRestart')}
+    </button>
   );
 }
 

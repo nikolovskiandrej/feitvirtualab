@@ -157,6 +157,7 @@ export interface State {
   startLesson(ex: Exercise, mode: LessonMode, resume?: Project): void;
   setLessonMode(m: LessonMode): void;
   gotoStep(i: number): void;
+  restartLesson(): void;
   /** “Следен чекор”: a step not done yet is performed (Покажи ми) and checked, then the next one opens; never blocked */
   nextStep(): Promise<void>;
   checkStep(silent?: boolean): Promise<void>;
@@ -611,6 +612,24 @@ export const useStore = create<State>((set, get) => {
       const max = L.progress.mode === 'review' ? L.ex.steps.length - 1 : Math.min(L.progress.step, L.ex.steps.length - 1);
       const v = Math.max(0, Math.min(i, max));
       set({ lesson: { ...L, view: v, last: null, note: null, error: null } });
+    },
+    restartLesson() {
+      // the same attempt, from the beginning: the board as the lab hands it out, no step done, no answers or records
+      const L = get().lesson;
+      const p = get().project;
+      if (!L || !p || L.busy) return;
+      stopCheckTimer();
+      const w = startWork(L.ex);
+      const fresh = {
+        ...p,
+        doc: { ...w.doc, revision: p.doc.revision + 1 },
+        bench: w.bench ? { ...w.bench, revision: (p.bench?.revision ?? 0) + 1 } : null,
+        lesson: newProgress(L.ex, L.progress.mode === 'free' ? 'demo' : L.progress.mode),
+        rev: revOf(p) + 1,
+      };
+      get().openProject(fresh);
+      markDirty();
+      get().say(t('labRestarted'));
     },
     async nextStep() {
       const L = get().lesson;

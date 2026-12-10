@@ -501,6 +501,14 @@ deploy, do one last check on everything to check for bugs, after that you can co
   e2e helpers no longer type answers; J06 reads the solutions; J20 opens the shared solved link on a phone (buttons
   above steps above the step, „Следен чекор“ three times).
 
+### 0.3.4 — „Од почеток“ (2026-12-10)
+- Button „↺ Од почеток“ at the end of the step buttons (and in the „Вежбата е завршена“ banner): store
+  `restartLesson()` keeps the same attempt but hands the board out again (`startWork`), clears progress (`newProgress`,
+  same mode), undo history and run state (through `openProject`), and saves. An attempt with work in it asks once
+  (the button turns into „Сигурно? Брише сè“ for 4 s); an untouched one restarts at once.
+- Tests: J19 finishes the solved LD-6, restarts it from the banner and expects step 1, progress 0 and the pinned
+  entry no longer „14/14“.
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`

@@ -36,5 +36,18 @@ test('J19 — solved LD-6: pinned first among the projects, followed step by ste
   await page.getByTestId('btn-home').click();
   await expect(pinned).toContainText(`${ex.steps.length}/${ex.steps.length}`);
   await expect(page.getByTestId('recent-item')).toHaveCount(0);
+
+  // „Од почеток“: a finished lab goes back to step 1 with nothing done (it asks once before it clears the work)
+  await pinned.getByRole('button').first().click();
+  const restart = page.getByTestId('lab-done').getByTestId('btn-restart');
+  await restart.click();
+  await expect(restart).toContainText('Сигурно');
+  await restart.click();
+  await expect(page.getByTestId('lab-done')).toHaveCount(0);
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  await expectStep(page, ex.steps[0]);
+  await page.getByTestId('btn-home').click();
+  await expect(pinned).not.toContainText(`${ex.steps.length}/${ex.steps.length}`);
+  await expect(page.getByTestId('recent-item')).toHaveCount(0);
   expect(w.errors).toEqual([]);
 });
