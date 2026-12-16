@@ -2,7 +2,7 @@
 // template's builder, a stable id, the provenance record and the structural validation every exercise passes.
 // Expected readings are filled in afterwards by calibrate() (lesson worker), followed by the self-test.
 import type { Tr } from '../catalog/types';
-import type { Exercise } from '../lessons/schema';
+import type { Exercise, PageRef } from '../lessons/schema';
 import { validateExercise } from '../lessons/schema';
 import { exercise } from '../lessons/library/kit';
 import { LESSON_BY_ID } from '../lessons/library';
@@ -67,6 +67,14 @@ function buildGuided(spec: DraftSpec, fileName: string): Blueprint | null {
       s.refs = refsOf(src, 1).map((r) => ({ ...r, src: srcId }));
       last = src;
     }
+  }
+  // a handout without task headings (LD-7): the lab's own page links to the same sheet stay, and a step without one
+  // points where the step before it did (page 1 at the start)
+  let prev: PageRef[] = [{ src: srcId, page: 1 }];
+  for (const s of ex.steps) {
+    const own = (s.refs ?? []).filter((r) => r.src === srcId);
+    s.refs = own.length ? own : prev;
+    prev = s.refs;
   }
   return { exercise: ex, cal: [], qcalc: [], consts: {}, notes: [] };
 }

@@ -1,0 +1,17 @@
+{
+  // The sign-in gateway (Vercel Routing Middleware and Functions) and its local harness: plain JavaScript checked
+  // through JSDoc types, for the Node runtime.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["middleware.js", "server/**/*.js", "api/**/*.js", "scripts/auth-user.mjs", "scripts/serve-auth.mjs"]
+}

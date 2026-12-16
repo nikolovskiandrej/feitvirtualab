@@ -795,10 +795,15 @@ def({
   behavior: (io) => {
     let c: number | null = 'c' in io.s ? io.s.c : io.startup === 0 ? 0 : null;
     const rst = io.i('RST');
+    // the count without a reset
+    let n = c;
+    if (io.rise('CLK') && io.i('INH') === 0) n = c === null ? null : (c + 1) % 10;
+    else if ((io.rise('CLK') && io.i('INH') === 2) || io.maybeRise('CLK')) n = null;
+    // RESET unknown (e.g. fed back from the counter's own Q3 while the outputs power up): the result is known only
+    // when counting and resetting agree, i.e. when the count is 0 anyway
     if (rst === 1) c = 0;
-    else if (rst === 2) c = null;
-    else if (io.rise('CLK') && io.i('INH') === 0) c = c === null ? null : (c + 1) % 10;
-    else if ((io.rise('CLK') && io.i('INH') === 2) || io.maybeRise('CLK')) c = null;
+    else if (rst === 2) c = n === 0 ? 0 : null;
+    else c = n;
     io.s.c = c;
     for (let k = 0; k < 10; k++) io.o(`Q${k}`, c === null ? LX : c === k ? 1 : 0);
     io.o('CO', c === null ? LX : c < 5 ? 1 : 0);

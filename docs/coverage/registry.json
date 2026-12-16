@@ -351,6 +351,18 @@
       "pages": "1–3",
       "exercise": "ld-6",
       "conflicts": []
+    },
+    {
+      "id": "SRC-LD-7",
+      "subject": "LD",
+      "doc": "materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br7.pdf",
+      "title": {
+        "mk": "Управување на LED матрица 3×3 со два CD4017",
+        "en": "Driving a 3×3 LED matrix with two CD4017"
+      },
+      "pages": "1–3",
+      "exercise": "ld-7",
+      "conflicts": []
     }
   ],
   "exercises": [
@@ -401,6 +413,21 @@
       "id": "ld-6",
       "source": "SRC-LD-6",
       "evidence": [],
+      "state": "verified"
+    },
+    {
+      "id": "ld-7",
+      "source": "SRC-LD-7",
+      "evidence": [
+        {
+          "test": "tests/e2e/j21-ld7.spec.ts",
+          "title": "J21 — solved LD-7: pinned after LD-6, every step performed with “Покажи ми”, timing diagram matches"
+        },
+        {
+          "test": "tests/unit/ld7.test.ts",
+          "title": "the simulated circuit lights D11-D21-D31-D12-D22-D32-D13-D23-D33, one at a time"
+        }
+      ],
       "state": "verified"
     },
     {
@@ -1337,7 +1364,8 @@
       "guided": [
         "ld-4",
         "ld-5",
-        "ld-6"
+        "ld-6",
+        "ld-7"
       ],
       "freeform": {
         "mk": "ff.d, ff.jk, ff.t, latch.d, latch.sr, CD4013B, CD4027B, 74LS74, 74LS112, 74LS193, 74LS192, 74LS90, 74LS93, 74HC164, CD4017B.",
@@ -1379,7 +1407,8 @@
         "ld-3",
         "ld-4",
         "ld-5",
-        "ld-6"
+        "ld-6",
+        "ld-7"
       ],
       "freeform": {
         "mk": "NI ELVIS II+ плоча (2D и 3D), DIP пакувања.",

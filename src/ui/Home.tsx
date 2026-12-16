@@ -6,6 +6,7 @@ import { useStore, findExercise } from './store';
 import { t, tr } from '../i18n/i18n';
 import { LESSON_BY_ID } from '../lessons/library';
 import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
+import { LD7_SOLVED_ID } from '../lessons/library/ld7solved';
 import { isOwner } from './owner';
 import type { Exercise } from '../lessons/schema';
 import { deleteDraft, deleteProject, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
@@ -62,17 +63,18 @@ export function Home() {
     return !!ex && (m.done ?? 0) < ex.steps.length;
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
-  // the solved LD-6 walkthrough is pinned first in the project list, only in the author's unlocked browsers (owner.ts);
-  // its saved attempt (if any) is resumed from there. Elsewhere an attempt opened from a shared link is an ordinary project.
-  const owner = isOwner();
-  const solved = LESSON_BY_ID[LD6_SOLVED_ID];
-  const solvedMeta = (metas ?? []).find((m) => m.lesson === LD6_SOLVED_ID);
-  const projects = (metas ?? []).filter((m) => !owner || m.lesson !== LD6_SOLVED_ID);
-  const openSolved = async () => {
+  // the solved LD-6 and LD-7 walkthroughs are pinned first in the project list, only for the owner (a signed-in owner
+  // account, or a browser unlocked with the private link: owner.ts); a saved attempt is resumed from there. Elsewhere an
+  // attempt opened from a shared link is an ordinary project.
+  const sessionOwner = useStore((s) => s.auth?.role === 'owner');
+  const owner = sessionOwner || isOwner();
+  const pins = [LD6_SOLVED_ID, LD7_SOLVED_ID].map((id) => ({ id, ex: LESSON_BY_ID[id], meta: (metas ?? []).find((m) => m.lesson === id) })).filter((x) => !!x.ex);
+  const projects = (metas ?? []).filter((m) => !owner || !pins.some((x) => x.id === m.lesson));
+  const openSolved = async (pin: (typeof pins)[number]) => {
     try {
-      const p = solvedMeta ? await loadProject(solvedMeta.id) : null;
+      const p = pin.meta ? await loadProject(pin.meta.id) : null;
       if (p) S().openProject(p);
-      else S().startLesson(solved, 'demo');
+      else S().startLesson(pin.ex, 'demo');
     } catch (e) {
       setListErr(e instanceof Error ? e.message : String(e));
     }
@@ -335,23 +337,25 @@ export function Home() {
           ) : null}
           {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
           <ul className="recent-list">
-            {owner ? (
-            <li className="pinned" data-testid="solved-ld6">
-              <button className="linkish" onClick={() => void openSolved()}>
-                <b>{tr(solved.title, locale)}</b>
-              </button>
-              <span className="muted small">
-                {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
-              </span>
-              <span className="spacer" />
-              <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
-              {solvedMeta ? (
-                <button className="mini" onClick={() => void deleteProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
-                  {mk ? 'Почни одново' : 'Start over'}
-                </button>
-              ) : null}
-            </li>
-            ) : null}
+            {owner
+              ? pins.map(({ id, ex: solved, meta: solvedMeta }) => (
+                  <li key={id} className="pinned" data-testid={id === LD6_SOLVED_ID ? 'solved-ld6' : 'solved-ld7'}>
+                    <button className="linkish" onClick={() => void openSolved({ id, ex: solved, meta: solvedMeta })}>
+                      <b>{tr(solved.title, locale)}</b>
+                    </button>
+                    <span className="muted small">
+                      {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
+                    </span>
+                    <span className="spacer" />
+                    <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
+                    {solvedMeta ? (
+                      <button className="mini" onClick={() => void deleteProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
+                        {mk ? 'Почни одново' : 'Start over'}
+                      </button>
+                    ) : null}
+                  </li>
+                ))
+              : null}
           {projects.slice(0, 30).map((m) => (
             <li key={m.id} data-testid="recent-item">
               <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>

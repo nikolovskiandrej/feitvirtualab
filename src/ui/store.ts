@@ -117,6 +117,11 @@ export interface State {
   reducedMotion: boolean;
   connOverlay: boolean;
   cursorT: number | null;
+  /** time in the current bench result shown by the views while a slow circuit (clock ≤ 20 Hz) is replayed in real
+   *  time; null when the views show the window average */
+  playT: number | null;
+  /** the signed-in account (from /api/auth/session); null where the site runs without accounts (development, tests) */
+  auth: { user: string; role: string } | null;
   panels: { left: boolean; right: boolean; bottom: boolean; rightW: number; bottomH: number; leftW: number };
   rightTab: 'props' | 'guide' | 'instr';
   bottomTab: 'plots' | 'meas' | 'diag' | 'truth' | 'instr';
@@ -216,11 +221,15 @@ function snapOf(p: Project, lesson?: LessonProgress): Snap {
 }
 
 /** the document to simulate for the current view */
-function requestFor(p: Project, view: View, kind?: RunKind): { target: '2d' | 'bench'; kind: RunKind; doc: CircuitDoc; revision: number; window?: number } {
+export function requestFor(p: Project, view: View, kind?: RunKind): { target: '2d' | 'bench'; kind: RunKind; doc: CircuitDoc; revision: number; window?: number } {
   if (p.bench && view !== '2d') {
     const conv = benchToCircuit(p.bench);
     const tdiv = p.bench.instruments.scope.tdiv;
-    return { target: 'bench', kind: 'bench', doc: conv.doc, revision: p.bench.revision, window: Math.min(10, Math.max(1e-6, 10 * tdiv)) };
+    // a slow clock (≤ 20 Hz, e.g. a counter at 3–5 Hz) is simulated over 18 of its periods (at most 12 s), so the
+    // views can replay it in real time: LEDs and displays change as on the real bench
+    const fg = p.bench.instruments.fgen;
+    const slow = fg.on && fg.freq > 0 && fg.freq <= 20 ? Math.min(12, 18 / fg.freq) : 0;
+    return { target: 'bench', kind: 'bench', doc: conv.doc, revision: p.bench.revision, window: Math.min(12, Math.max(1e-6, 10 * tdiv, slow)) };
   }
   const k = kind ?? (p.doc.analysis.kind === 'bench' ? suggestKind(p.doc) : p.doc.analysis.kind);
   return { target: '2d', kind: k, doc: p.doc, revision: p.doc.revision };
@@ -339,6 +348,8 @@ export const useStore = create<State>((set, get) => {
     rightTab: 'props',
     bottomTab: 'plots',
     mobileTab: 'canvas',
+    playT: null,
+    auth: null,
     announce: '',
     clipboard: null,
     webglFailed: false,

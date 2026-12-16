@@ -12,12 +12,12 @@
 |---|---:|---:|---:|---:|---|
 | OET — Основи на електротехника | 0 | 0 | 0 | 1 (1) | 5 / 1 / 1 / 0 од 7 |
 | OEK — Основи на електрични кола | 0 | 0 | 0 | 1 (1) | 5 / 1 / 1 / 0 од 7 |
-| LD — Логички дизајн | 6 | 6 | 6 | 0 (0) | 6 / 0 / 1 / 0 од 7 |
+| LD — Логички дизајн | 7 | 7 | 7 | 0 (0) | 6 / 0 / 1 / 0 од 7 |
 | MEP — Мерења во електротехника | 0 | 0 | 0 | 1 (1) | 3 / 1 / 2 / 0 од 6 |
 | E1 — Електроника 1 | 7 | 7 | 7 | 1 (1) | 7 / 0 / 0 / 0 од 7 |
 | DIE — Дигитална и индустриска електроника | 0 | 0 | 0 | 1 (1) | 2 / 2 / 2 / 0 од 6 |
 | E2 — Електроника 2 (дополнителен пакет) | 0 | 0 | 0 | 1 (1) | 2 / 2 / 1 / 0 од 5 |
-| **Вкупно** | **13** | **13** | **13** | **6 (6)** | **30 / 7 / 8 / 0 од 45** |
+| **Вкупно** | **14** | **14** | **14** | **6 (6)** | **30 / 7 / 8 / 0 од 45** |
 
 ## Предмети
 
@@ -50,6 +50,7 @@
 | SRC-LD-4 | `materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br4.pdf` (стр. 1–5) — 7-сегментен дисплеј, бројач | `ld-4` | проверено | C-05, C-10, C-12, C-17, C-19 |
 | SRC-LD-5 | `materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br5.pdf` (стр. 1–5) — D и JK флип-флопови | `ld-5` | проверено | C-02, C-06, C-12, C-16 |
 | SRC-LD-6 | `materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br6.pdf` (стр. 1–3) — Поместувачки регистри (74LS164) и CD4017 | `ld-6` | проверено |  |
+| SRC-LD-7 | `materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br7.pdf` (стр. 1–3) — Управување на LED матрица 3×3 со два CD4017 | `ld-7` | проверено |  |
 
 ## Вежби
 
@@ -151,6 +152,18 @@
 - **Проверки:** answer: 6, all: 33, any: 9, connected: 50, setting: 52, power: 1, sequence: 5
 - **Објаснувања / насоки:** 5/14 чекори со објаснување, 0 со насоки; секоја проверка дава Што / Зошто / Следно
 - **Докази:** `unit/lessons.test.ts` › ld-6: "Покажи ми" completes every step from a clean session; `e2e/j11-library.spec.ts` › J11 — ld-6
+
+#### `ld-7` ЛВ 7 — Управување на LED матрица со бројачи (CD4017)
+
+- **Состојба:** проверено · извор `SRC-LD-7`
+- **Извори:** lab-sheet: materijali/Лабораториски вежби-практикум-20261206/LD2026_LabVezba_br7.pdf (p. 1–3); datasheet: TI CD4017B decade counter/divider with 10 decoded outputs (SCHS027); manual: NI ELVIS II Series User Manual 374629C-01 (June 2011) (Table 2-2, p. 2-9…2-16)
+- **Работен простор / плоча:** клупа, ni-elvis-2plus · **инструменти:** vps, fgen, scope · **анализи:** bench
+- **Делови — генерички:** resistor $\times 3$, resistor $\times 3$ · **точни профили:** ic.CD4017B $\times 2$, led LED_RED $\times 9$, npn BC109C $\times 3$
+- **Постапка:** 16 чекори (answer, set, place, connect, power, observe, compare, measure), 5 цели, 12 прашања, 0 табели (0 редови), ~120 мин
+- **Проверки:** all: 24, answer: 12, any: 8, connected: 54, setting: 17, not-connected: 24, series: 6, power: 1, sequence: 2, measure: 2
+- **Очекувани излези и толеранции** (2 мерни проверки): $\mathrm{freq} \pm 5\,\%$
+- **Објаснувања / насоки:** 13/16 чекори со објаснување, 1 со насоки; секоја проверка дава Што / Зошто / Следно
+- **Докази:** `unit/lessons.test.ts` › ld-7: "Покажи ми" completes every step from a clean session; `e2e/j11-library.spec.ts` › J11 — ld-7; `e2e/j21-ld7.spec.ts` › J21 — solved LD-7: pinned after LD-6, every step performed with “Покажи ми”, timing diagram matches; `unit/ld7.test.ts` › the simulated circuit lights D11-D21-D31-D12-D22-D32-D13-D23-D33, one at a time
 
 ### MEP
 
@@ -326,9 +339,9 @@
 | LD.gates-demorgan | Основни порти, Де Морган, „турни го меурчето“, еквивалентност | проверено | `ld-1` | Порти во 2D (gate.*), чипови 74xx/CD40xx на клупа; De Morgan чекори и проверка на еквивалентност. | Картичка „Де Морган“. | `e2e/j04-ld-bench.spec.ts` › J4 — LD-1 completed on the NI ELVIS II+ board; `unit/boolean.test.ts` (bubble) |  |
 | LD.combinational | NAND/NOR реализации, мултиплексери, демултиплексери, декодери, кодери, индикатори | проверено | `ld-1`, `ld-3`, `ld-4` | 74HC153, 74LS139, 74LS138, 74LS151, 74LS148, CD4511B, 7-сегментен дисплеј. | — | `unit/chips.test.ts` (74LS139) |  |
 | LD.arithmetic | Собирачи и компаратори | проверено | `ld-2` | 74HC283, CD4063B, 74LS85. | Картичка „Потполн собирач“. | `unit/chips.test.ts` (CD4063) |  |
-| LD.sequential | Леч кола, флип-флопови, такт, регистри, бројачи | проверено | `ld-4`, `ld-5`, `ld-6` | ff.d, ff.jk, ff.t, latch.d, latch.sr, CD4013B, CD4027B, 74LS74, 74LS112, 74LS193, 74LS192, 74LS90, 74LS93, 74HC164, CD4017B. | — | `unit/sequential.test.ts` (CD4013) |  |
+| LD.sequential | Леч кола, флип-флопови, такт, регистри, бројачи | проверено | `ld-4`, `ld-5`, `ld-6`, `ld-7` | ff.d, ff.jk, ff.t, latch.d, latch.sr, CD4013B, CD4027B, 74LS74, 74LS112, 74LS193, 74LS192, 74LS90, 74LS93, 74HC164, CD4017B. | — | `unit/sequential.test.ts` (CD4013) |  |
 | LD.rom-pld-fsm | ROM, PLA/PAL/GAL, автомати на состојби (Мур/Мили) | во тек (опишано) | — | — | — | — | Нема модели на ROM/PLD ниту приказ на дијаграм на состојби; доставените ЛД вежби 1–5 не ги опфаќаат. |
-| LD.bench-chips | Точни чипови на клупа: VCC/GND, ориентација, пинови, референца | проверено | `ld-1`, `ld-2`, `ld-3`, `ld-4`, `ld-5`, `ld-6` | NI ELVIS II+ плоча (2D и 3D), DIP пакувања. | Дијагноза: недостасува напојување на чип, погрешен пин. | `e2e/j04-ld-bench.spec.ts` › J4 — LD-1 completed on the NI ELVIS II+ board; `e2e/j05-ld-faults.spec.ts` › J5 — missing rail connection and wrong pin are diagnosed; `e2e/j09-bench-reopen.spec.ts` › J9 — reopen a saved 3D bench |  |
+| LD.bench-chips | Точни чипови на клупа: VCC/GND, ориентација, пинови, референца | проверено | `ld-1`, `ld-2`, `ld-3`, `ld-4`, `ld-5`, `ld-6`, `ld-7` | NI ELVIS II+ плоча (2D и 3D), DIP пакувања. | Дијагноза: недостасува напојување на чип, погрешен пин. | `e2e/j04-ld-bench.spec.ts` › J4 — LD-1 completed on the NI ELVIS II+ board; `e2e/j05-ld-faults.spec.ts` › J5 — missing rail connection and wrong pin are diagnosed; `e2e/j09-bench-reopen.spec.ts` › J9 — reopen a saved 3D bench |  |
 
 ### MEP
 

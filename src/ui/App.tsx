@@ -18,6 +18,8 @@ import * as E from './schematic/edit';
 import * as B from './bench/benchEdit';
 import type { RunKind } from '../sim/run';
 import { startRouting } from './route';
+import { useBenchPlayback } from './bench/playback';
+import { startAuth } from './auth';
 
 const Bench3D = lazy(() => import('./bench/Bench3D'));
 const Authoring = lazy(() => import('./tools/Authoring'));
@@ -331,6 +333,7 @@ function Canvas() {
 }
 
 function Workbench() {
+  useBenchPlayback();
   const panels = useStore((s) => s.panels);
   const rightTab = useStore((s) => s.rightTab);
   const mobileTab = useStore((s) => s.mobileTab);
@@ -467,6 +470,8 @@ export function App() {
   }, [reducedMotion]);
   // address bar ↔ screen (library, drafts, tools; direct links to projects and labs)
   useEffect(() => startRouting(), []);
+  // the signed-in account (deployed site only)
+  useEffect(() => startAuth(), []);
   useEffect(() => {
     document.title = t('app');
   }, [locale]);

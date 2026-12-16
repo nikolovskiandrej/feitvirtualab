@@ -18,6 +18,7 @@ import type { Finding } from '../../diag/diagnose';
 import { MeasList, Rich, Unit } from '../Rich';
 import { AnalysisPanel } from '../Inspector';
 import { SourceRefs } from './SourceRefs';
+import { TimingDiagram } from './TimingDiagram';
 import type { RunKind } from '../../sim/run';
 
 type Locale = 'mk' | 'en';
@@ -565,6 +566,7 @@ export function LessonPanel() {
           ) : null}
 
           {table ? <TableView table={table} showExpect /> : null}
+          {step.timing ? <TimingDiagram key={step.id} spec={step.timing} trace={last?.outcomes.find((o) => o.trace)?.trace} locale={locale} /> : null}
 
           {mode === 'review' ? <ReviewInfo step={step} /> : null}
 

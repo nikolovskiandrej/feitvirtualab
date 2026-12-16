@@ -1,6 +1,7 @@
 // Shell header of the screens around the workbench: the mark and name, the main navigation (dashboard, lab library,
 // tools) and the language / motion settings. The workbench and the tool screens keep their own toolbars.
 import { useStore } from './store';
+import { signOut } from './auth';
 import type { Screen } from './store';
 import { t } from '../i18n/i18n';
 import { BrandMark } from './Brand';
@@ -10,6 +11,7 @@ type Locale = 'mk' | 'en';
 export function AppHeader({ active }: { active: Screen }) {
   const locale = useStore((s) => s.locale) as Locale;
   const reducedMotion = useStore((s) => s.reducedMotion);
+  const auth = useStore((s) => s.auth);
   const S = useStore.getState;
   const mk = locale === 'mk';
   const nav: Array<[Screen, string, string]> = [
@@ -53,6 +55,17 @@ export function AppHeader({ active }: { active: Screen }) {
         <label className="small motion">
           <input type="checkbox" checked={reducedMotion} onChange={(e) => S().set('reducedMotion', e.target.checked)} /> {t('reducedMotion')}
         </label>
+        {auth ? (
+          <div className="appbar-acct" data-testid="account">
+            <span className="acct-name" title={mk ? 'Најавен корисник' : 'Signed-in user'}>
+              <span className="acct-dot" aria-hidden="true" />
+              {auth.user}
+            </span>
+            <button className="mini ghost" onClick={() => void signOut()} data-testid="btn-logout">
+              {mk ? 'Одјави се' : 'Sign out'}
+            </button>
+          </div>
+        ) : null}
         {active === 'home' ? (
           <span className="appbar-credit" data-testid="credit">
             {mk ? 'направено од Андреј Николовски' : 'made by Andrej Nikolovski'}

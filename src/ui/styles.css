@@ -1,48 +1,105 @@
 /* FEIT Virtual Lab — application styles. No external fonts or assets: system fonts with good Cyrillic coverage. */
 :root {
-  /* Virtual Lab identity: deep navy / graphite shell, warm neutral work surfaces, restrained blue and teal accents.
-     Every screen takes its colours from these tokens; states always carry text or an icon as well as colour. */
-  --shell: #14212f;
-  --shell-2: #1d2d3f;
-  --shell-ink: #eef2f6;
-  --shell-muted: #b9c6d4;
-  --bg: #f3f1ec;
-  --panel: #fffefb;
-  --panel2: #f7f5f0;
-  --line: #d8d3c9;
-  --line2: #e8e4dc;
+  /* Virtual Lab identity: warm charcoal surfaces, warm off-white text and one muted orange accent, kept for meaningful
+     actions (the primary button of a screen, the current place, focus). Every screen takes its colours from these
+     tokens; states always carry text or an icon as well as colour. The work surfaces (schematic canvas, plots, the
+     bench and its instruments) keep their own drawing colours: see “work surfaces” below. */
+  --shell: #1c1b19;
+  --shell-2: #2a2926;
+  --shell-ink: #f2f0eb;
+  --shell-muted: #b0ada5;
+  --bg: #242422;
+  --panel: #2d2c29;
+  --panel2: #363530;
+  --panel3: #3f3d38;
+  --line: #44423e;
+  --line2: #3a3935;
+  --line-strong: #5d5a54;
+  --text: #f2f0eb;
+  --muted: #b0ada5;
+  --faint: #8f8b83;
+  --accent: #d97757;
+  --accent-ink: #1c1b18;
+  --accent-fg: #e8916f;
+  --accent-soft: #3d2f29;
+  --accent-hover: #e2876a;
+  --accent-press: #c96a4b;
+  --teal: #7dc4c9;
+  --teal-soft: #263838;
+  --ok: #8fd19e;
+  --ok-soft: #26352a;
+  --ok-fill: #2f7d4a;
+  --bad: #f08a7e;
+  --bad-soft: #3d2826;
+  --bad-fill: #b3261e;
+  --warn: #e6c46a;
+  --warn-soft: #3a3222;
+  --info: #a9b8f0;
+  --info-soft: #2b2f40;
+  --sel: #e65100;
+  --focus: #f0b49b;
+  --field: #1f1e1c;
+  --ok-line: #4f7d5a;
+  --bad-line: #8a4a43;
+  --warn-line: #7d6a35;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1px 1px rgba(0, 0, 0, 0.18);
+  --shadow-2: 0 10px 28px -8px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 180ms;
+  --t-slow: 280ms;
+  /* drawing colours of the work surfaces (light, as on paper and on the real bench) */
+  --ink: #1b2430;
+  --grid: #c7ccd3;
+  --plotgrid: #e3e6ea;
+  --current: #c2185b;
+  --canvas: #fbfbfa;
+  --tim-exp: #9a968e;
+  --tim-obs: #e8916f;
+  --tb-h: 44px;
+  --sb-h: 24px;
+  --font: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'DejaVu Sans', Roboto, Ubuntu, Arial, sans-serif;
+  --mono: ui-monospace, 'DejaVu Sans Mono', 'Noto Sans Mono', 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  color-scheme: dark;
+}
+
+/* work surfaces: the schematic and board canvases, plots and their read-outs keep the light drawing palette */
+.canvas-wrap,
+.plot,
+.light-surface {
   --text: #1b2430;
   --muted: #59616c;
+  --faint: #6b727c;
+  --panel: #fffefb;
+  --panel2: #f3f1ec;
+  --panel3: #ebe8e1;
+  --line: #d8d3c9;
+  --line2: #e8e4dc;
+  --line-strong: #aeb6c0;
   --accent: #0b5cad;
-  --accent-ink: #ffffff;
-  --accent-soft: #e2ecf6;
   --accent-hover: #094b8e;
-  --teal: #0b7480;
-  --teal-soft: #ddf0ef;
+  --accent-press: #083f78;
+  --accent-ink: #ffffff;
+  --accent-fg: #0b5cad;
+  --accent-soft: #e2ecf6;
   --ok: #17703a;
   --ok-soft: #e4f4e8;
   --bad: #b3261e;
   --bad-soft: #fbe9e7;
   --warn: #7f5300;
   --warn-soft: #fff3d1;
-  --info: #3c4f9a;
-  --info-soft: #e8ebf8;
-  --sel: #e65100;
-  --ink: #1b2430;
-  --grid: #c7ccd3;
-  --plotgrid: #e3e6ea;
-  --current: #c2185b;
-  --canvas: #fbfbfa;
   --focus: #1a73e8;
-  --radius: 6px;
-  --radius-lg: 10px;
-  --shadow-1: 0 1px 2px rgba(20, 33, 47, 0.06), 0 1px 1px rgba(20, 33, 47, 0.04);
-  --shadow-2: 0 6px 18px rgba(20, 33, 47, 0.1);
-  --tb-h: 44px;
-  --sb-h: 24px;
-  --font: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'DejaVu Sans', Roboto, Ubuntu, Arial, sans-serif;
-  --mono: ui-monospace, 'DejaVu Sans Mono', 'Noto Sans Mono', 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  --field: #ffffff;
+  --ok-line: #9dd0ad;
+  --bad-line: #e3b4ae;
+  --warn-line: #e6c46a;
+  --info-soft: #e8ebf8;
+  --info: #3c4f9a;
   color-scheme: light;
+  color: var(--text);
 }
 
 * {
@@ -90,7 +147,7 @@ ol {
   padding-left: 1.3em;
 }
 a {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 hr {
   border: 0;
@@ -108,7 +165,7 @@ textarea {
 }
 button {
   cursor: pointer;
-  background: var(--panel);
+  background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 5px 10px;
@@ -116,8 +173,8 @@ button {
   line-height: 1.2;
 }
 button:hover:not(:disabled) {
-  border-color: #aeb6c0;
-  background: var(--panel2);
+  border-color: var(--line-strong);
+  background: var(--panel3);
 }
 button:disabled {
   opacity: 0.5;
@@ -127,8 +184,8 @@ button.on,
 button[aria-pressed='true'],
 button[aria-selected='true'] {
   background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: rgba(217, 119, 87, 0.6);
+  color: var(--text);
 }
 button.primary {
   background: var(--accent);
@@ -141,7 +198,7 @@ button.primary:hover:not(:disabled) {
 button.danger,
 .danger {
   color: var(--bad);
-  border-color: #e3b4ae;
+  border-color: var(--bad-line);
 }
 button.danger:hover:not(:disabled) {
   background: var(--bad-soft);
@@ -154,7 +211,7 @@ button.mini {
 button.linkish {
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-fg);
   padding: 2px 0;
   min-height: 0;
   text-align: left;
@@ -170,7 +227,7 @@ input[type='number'],
 input[type='search'],
 select,
 textarea {
-  background: #fff;
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: 5px;
   padding: 4px 6px;
@@ -312,11 +369,11 @@ svg :focus-visible {
 }
 .badge.src {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .badge.orig {
-  background: #efe7fb;
-  color: #5b3a99;
+  background: #332b44;
+  color: #cbb8f2;
 }
 .badge.ok {
   background: var(--ok-soft);
@@ -336,12 +393,12 @@ svg :focus-visible {
 }
 .pill.ok {
   color: var(--ok);
-  border-color: #9dd0ad;
+  border-color: var(--ok-line);
   background: var(--ok-soft);
 }
 .pill.off {
   color: var(--bad);
-  border-color: #e3b4ae;
+  border-color: var(--bad-line);
   background: var(--bad-soft);
 }
 .banner {
@@ -352,11 +409,11 @@ svg :focus-visible {
 }
 .banner.ok {
   background: var(--ok-soft);
-  border-color: #9dd0ad;
+  border-color: var(--ok-line);
 }
 .banner.warn {
   background: var(--warn-soft);
-  border-color: #e6c36a;
+  border-color: var(--warn-line);
 }
 .banner.recovered p {
   margin: 4px 0;
@@ -396,7 +453,7 @@ svg :focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
-  background: var(--panel);
+  background: var(--panel2);
   flex-wrap: wrap;
 }
 .seg > button {
@@ -474,16 +531,16 @@ table.optable th:first-child {
   text-align: left;
 }
 table.truth td.one {
-  background: #e8f1fb;
+  background: var(--info-soft);
   font-weight: 600;
 }
 table.truth tr.ok td,
 table.mtable tr.ok td {
-  background: #f1f9f3;
+  background: var(--ok-soft);
 }
 table.truth tr.bad td,
 table.mtable tr.bad td {
-  background: #fdf1ef;
+  background: var(--bad-soft);
 }
 table.selftest td.small {
   text-align: left;
@@ -519,7 +576,7 @@ table.selftest td.small {
   min-height: 26px;
   padding: 0;
   border-radius: 50%;
-  border: 2px solid #fff;
+  border: 2px solid var(--panel);
   box-shadow: 0 0 0 1px var(--line);
 }
 .swatch.on {
@@ -607,22 +664,22 @@ table.selftest td.small {
 .toolbar .tb.on {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .toolbar .tb.home {
   font-size: 18px;
 }
 .toolbar .tb.run {
-  background: var(--ok);
+  background: var(--ok-fill);
   color: #fff;
   border-color: var(--ok);
 }
 .toolbar .tb.run:hover:not(:disabled) {
-  background: #166a31;
+  background: #286b3f;
 }
 .toolbar .tb.run.stop {
-  background: var(--bad);
-  border-color: var(--bad);
+  background: var(--bad-fill);
+  border-color: var(--bad-fill);
 }
 .toolbar .ptitle {
   width: 15em;
@@ -634,7 +691,7 @@ table.selftest td.small {
 .toolbar .ptitle:hover,
 .toolbar .ptitle:focus {
   border-color: var(--line);
-  background: #fff;
+  background: var(--field);
 }
 .toolbar .auto {
   margin-left: 4px;
@@ -664,7 +721,7 @@ table.selftest td.small {
   padding: 0 6px;
 }
 .run-running {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .run-error,
 .run-failed {
@@ -692,7 +749,7 @@ table.selftest td.small {
   transform: translateX(-50%);
   z-index: 6;
   background: var(--warn-soft);
-  border: 1px solid #e6c46a;
+  border: 1px solid var(--warn-line);
   border-radius: var(--radius);
   padding: 4px 10px;
   display: flex;
@@ -835,7 +892,7 @@ table.selftest td.small {
   left: 50%;
   transform: translateX(-50%);
   background: var(--warn-soft);
-  border: 1px solid #e6c46a;
+  border: 1px solid var(--warn-line);
   color: var(--text);
   font-size: 13px;
   padding: 4px 8px;
@@ -1290,6 +1347,8 @@ table.selftest td.small {
   border-color: var(--accent);
 }
 .libicon {
+  /* component symbols drawn in the panel's light ink (on the canvas they keep the dark drawing ink) */
+  --ink: #dcd8d0;
   width: 34px;
   height: 24px;
   flex: 0 0 34px;
@@ -1346,7 +1405,7 @@ table.selftest td.small {
   left: 0;
   top: 0;
   bottom: 0;
-  background: #a5d6b3;
+  background: var(--ok);
 }
 .lesson .progress > span {
   position: relative;
@@ -1399,7 +1458,7 @@ table.selftest td.small {
   color: var(--ok);
 }
 .steps li.current .st {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .steps .k {
   font-size: 12px;
@@ -1413,10 +1472,10 @@ table.selftest td.small {
   background: var(--panel);
 }
 .step.done {
-  border-color: #9dd0ad;
+  border-color: var(--ok-line);
 }
 .step.failed {
-  border-color: #e3b4ae;
+  border-color: var(--bad-line);
 }
 .step .k {
   font-size: 11px;
@@ -1479,13 +1538,13 @@ table.selftest td.small {
 }
 .hint {
   background: var(--warn-soft);
-  border-left: 3px solid #e6c46a;
+  border-left: 3px solid var(--warn-line);
   padding: 4px 8px;
   margin: 6px 0;
   border-radius: 0 4px 4px 0;
 }
 .explain {
-  color: #3b4450;
+  color: var(--muted);
 }
 .question {
   border: 1px solid var(--line);
@@ -1494,12 +1553,12 @@ table.selftest td.small {
   margin: 6px 0;
 }
 .question.ok {
-  border-color: #9dd0ad;
-  background: #f6fbf7;
+  border-color: var(--ok-line);
+  background: var(--ok-soft);
 }
 .question.bad {
-  border-color: #e3b4ae;
-  background: #fdf7f6;
+  border-color: var(--bad-line);
+  background: var(--bad-soft);
 }
 .question .choices {
   display: flex;
@@ -1524,11 +1583,11 @@ table.selftest td.small {
 }
 .wwn.ok {
   background: var(--ok-soft);
-  border-color: #9dd0ad;
+  border-color: var(--ok-line);
 }
 .wwn.bad {
   background: var(--bad-soft);
-  border-color: #e3b4ae;
+  border-color: var(--bad-line);
 }
 .wwn dt {
   font-weight: 700;
@@ -1686,7 +1745,7 @@ table.selftest td.small {
   border-left-color: var(--bad);
 }
 .finding.warning {
-  border-left-color: #e0a100;
+  border-left-color: var(--warn);
 }
 .finding.info {
   border-left-color: var(--accent);
@@ -1704,7 +1763,7 @@ table.selftest td.small {
   color: var(--warn);
 }
 .sev.info {
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .cert {
   font-size: 12px;
@@ -2020,7 +2079,7 @@ table.selftest td.small {
   grid-area: num;
   font-weight: 700;
   font-size: 13px;
-  color: var(--accent);
+  color: var(--accent-fg);
   background: var(--accent-soft);
   border-radius: 6px;
   height: 40px;
@@ -2156,7 +2215,7 @@ table.selftest td.small {
   position: relative;
   width: 48px;
   height: 40px;
-  border: 1px solid #9aa4b0;
+  border: 1px solid var(--line-strong);
   text-align: center;
   cursor: pointer;
   user-select: none;
@@ -2170,22 +2229,22 @@ table.selftest td.small {
   height: 100%;
 }
 .kval.v1 {
-  color: #0b4a8b;
+  color: var(--info);
 }
 .kval.v0 {
-  color: #8a939e;
+  color: var(--faint);
 }
 .kval.vX,
 .kval.vx,
 .kval.v2 {
-  color: #8a5a00;
+  color: var(--warn);
 }
 .kidx {
   position: absolute;
   right: 2px;
   bottom: 0;
   font-size: 9px;
-  color: #9aa4b0;
+  color: var(--faint);
 }
 .kgroup {
   position: absolute;
@@ -2677,7 +2736,7 @@ code.lit {
 }
 .appbar-brand:hover:not(:disabled) {
   background: none;
-  color: #fff;
+  color: var(--shell-ink);
 }
 .appbar nav ul {
   list-style: none;
@@ -2698,13 +2757,13 @@ code.lit {
   font-weight: 500;
 }
 .appbar nav a:hover {
-  color: #fff;
+  color: var(--shell-ink);
   background: rgba(255, 255, 255, 0.07);
 }
 .appbar nav a[aria-current='page'] {
-  color: #fff;
+  color: var(--shell-ink);
   background: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 -2px 0 #6fc3c9;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 .appbar-set {
   margin-left: auto;
@@ -2729,7 +2788,7 @@ code.lit {
 .appbar .seg button[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.5);
-  color: #fff;
+  color: var(--shell-ink);
 }
 .appbar .motion {
   color: var(--shell-muted);
@@ -2744,7 +2803,7 @@ code.lit {
   white-space: nowrap;
 }
 .appbar :focus-visible {
-  outline: 2px solid #8ec5ff;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -2763,8 +2822,8 @@ code.lit {
   margin: 0;
   font-size: 2rem;
   font-weight: 650;
-  letter-spacing: 0.005em;
-  color: var(--shell);
+  letter-spacing: -0.01em;
+  color: var(--text);
   line-height: 1.15;
 }
 .brand-anim .bm-frame {
@@ -2861,13 +2920,13 @@ h3.sub {
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--panel);
+  background: var(--panel2);
   cursor: pointer;
   line-height: 1.2;
 }
 .btn:hover {
-  background: var(--panel2);
-  border-color: #aeb6c0;
+  background: var(--panel3);
+  border-color: var(--line-strong);
 }
 .btn.primary {
   background: var(--accent);
@@ -2905,7 +2964,7 @@ h3.sub {
 }
 .banner.bad {
   background: var(--bad-soft);
-  border-color: #e3b4ae;
+  border-color: var(--bad-line);
 }
 .banner ul {
   margin: 4px 0 2px;
@@ -2926,7 +2985,7 @@ h3.sub {
   text-decoration: none;
 }
 .lab-link:hover {
-  color: var(--accent);
+  color: var(--accent-fg);
   text-decoration: underline;
 }
 
@@ -2954,7 +3013,7 @@ h3.sub {
   margin-top: 16px;
 }
 .pdf-import {
-  border: 1.5px dashed #b9b2a5;
+  border: 1.5px dashed var(--line-strong);
   background: var(--panel);
   transition: border-color 0.15s, background-color 0.15s;
 }
@@ -3181,7 +3240,7 @@ h3.sub {
   border-bottom: 0;
 }
 .frow.st-review {
-  box-shadow: inset 3px 0 0 #d39b1a;
+  box-shadow: inset 3px 0 0 var(--warn);
   padding-left: 10px;
 }
 .frow.st-missing {
@@ -3354,10 +3413,10 @@ h3.sub {
 
 /* ───────── workbench shell: the same navy bar as the dashboard header ───────── */
 .toolbar {
-  --focus: #8cc4ff;
+  --focus: #f0b49b;
   background: var(--shell);
   color: var(--shell-ink);
-  border-bottom: 1px solid #0b1520;
+  border-bottom: 1px solid #121110;
   scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
 }
 .toolbar .tb,
@@ -3371,17 +3430,17 @@ h3.sub {
   border-color: rgba(255, 255, 255, 0.24);
 }
 .toolbar .tb.on {
-  background: rgba(140, 196, 255, 0.16);
-  border-color: #8cc4ff;
-  color: #fff;
+  background: rgba(242, 240, 235, 0.12);
+  border-color: rgba(242, 240, 235, 0.4);
+  color: var(--shell-ink);
 }
 .toolbar .tb.run {
-  background: var(--ok);
-  border-color: #2e9a52;
-  color: #fff;
+  background: var(--ok-fill);
+  border-color: #3d9a5c;
+  color: #ffffff;
 }
 .toolbar .tb.run.stop {
-  background: var(--bad);
+  background: var(--bad-fill);
   border-color: #d4524a;
 }
 .toolbar .sep {
@@ -3398,7 +3457,7 @@ h3.sub {
   border-color: rgba(255, 255, 255, 0.3);
 }
 .toolbar select option {
-  background: #fff;
+  background: var(--panel);
   color: var(--text);
 }
 .toolbar .seg {
@@ -3412,17 +3471,17 @@ h3.sub {
 .toolbar .seg > button.on,
 .toolbar .seg > button[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  box-shadow: inset 0 -2px 0 #6fc3c9;
+  color: var(--shell-ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 .toolbar .muted {
   color: var(--shell-muted);
 }
 .toolbar input[type='checkbox'] {
-  accent-color: #8cc4ff;
+  accent-color: var(--accent);
 }
 .toolscreen .toolbar b {
-  color: #fff;
+  color: var(--shell-ink);
   font-weight: 600;
 }
 .boolfield {
@@ -3527,5 +3586,381 @@ h3.sub {
   .workbench.m-split .canvas-hud.top .mini,
   .workbench.m-split .cables {
     display: none;
+  }
+}
+
+/* ───────── timing diagrams in the guide (expected from the sheet, observed from the simulator) ───────── */
+.timing {
+  margin: 10px 0;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel2);
+}
+.timing figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.timing-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.timing-legend .sw {
+  display: inline-block;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+}
+.timing-legend .sw.exp {
+  background: var(--tim-exp);
+}
+.timing-legend .sw.obs {
+  background: var(--tim-obs);
+  margin-left: 6px;
+}
+.timing-scroll {
+  overflow-x: auto;
+}
+.timing svg {
+  display: block;
+  width: 100%;
+  min-width: 300px;
+  height: auto;
+  font-family: var(--mono);
+}
+.timing .tick line {
+  stroke: var(--line);
+  stroke-width: 0.6;
+  stroke-dasharray: 2 2;
+}
+.timing .tick text {
+  font-size: 8px;
+  fill: var(--muted);
+}
+.timing .name {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.timing path {
+  fill: none;
+  stroke-linejoin: round;
+}
+.timing path.exp {
+  stroke: var(--tim-exp);
+  stroke-width: 3.4;
+  opacity: 0.6;
+}
+.timing path.obs {
+  stroke: var(--tim-obs);
+  stroke-width: 1.4;
+}
+.timing .miss {
+  fill: var(--bad);
+  opacity: 0.28;
+}
+.timing .lane.bad .name {
+  fill: var(--bad);
+}
+.timing-notes {
+  margin: 6px 0 0;
+}
+
+/* ───────── design system: warm charcoal (0.4.0) ─────────
+   One surface ladder (bg → panel → panel2 → panel3), hairline borders, one accent. Motion is short and only confirms
+   what the user did (hover, press, a panel or step appearing); nothing moves while the user edits, and everything
+   here is switched off by the “reduced motion” setting and the system preference (section above). */
+::selection {
+  background: rgba(217, 119, 87, 0.35);
+  color: var(--text);
+}
+html {
+  scrollbar-color: var(--line-strong) transparent;
+}
+body {
+  background: var(--bg);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  color: var(--accent-hover);
+}
+
+/* buttons: neutral raised by default (base rules above), orange only for the one main action (primary) */
+:where(button, .btn) {
+  transition:
+    background-color var(--t-fast) ease,
+    border-color var(--t-fast) ease,
+    color var(--t-fast) ease,
+    box-shadow var(--t-fast) ease,
+    transform var(--t-fast) ease;
+}
+:where(button:not(.linkish):active:not(:disabled), .btn:active) {
+  transform: translateY(1px);
+}
+button.primary,
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 4px 14px -6px rgba(217, 119, 87, 0.6);
+}
+button.primary:hover:not(:disabled),
+.btn.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink);
+}
+button.primary:active:not(:disabled),
+.btn.primary:active {
+  background: var(--accent-press);
+}
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+button:disabled {
+  opacity: 0.45;
+}
+
+/* fields */
+input[type='text'],
+input:not([type]),
+input[type='number'],
+input[type='search'],
+input[type='password'],
+select,
+textarea {
+  background: var(--field);
+  color: var(--text);
+  border-color: var(--line);
+  border-radius: 6px;
+  transition:
+    border-color var(--t-fast) ease,
+    box-shadow var(--t-fast) ease;
+}
+:where(input:hover, select:hover, textarea:hover) {
+  border-color: var(--line-strong);
+}
+:where(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.22);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--faint);
+}
+select option {
+  background: var(--panel);
+  color: var(--text);
+}
+:where(.canvas-wrap, .plot) :where(input, select):focus-visible {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.2);
+}
+
+/* tabs: an underline marks the open one */
+.tabs {
+  background: var(--panel);
+  border-bottom-color: var(--line);
+  gap: 4px;
+  padding: 4px 8px 0;
+}
+.tabs > button {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.tabs > button:hover:not(:disabled) {
+  background: var(--panel2);
+  color: var(--text);
+}
+.tabs > button::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--t-med) var(--ease);
+}
+.tabs > button.on,
+.tabs > button[aria-selected='true'] {
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.tabs > button.on::after,
+.tabs > button[aria-selected='true']::after {
+  transform: scaleX(1);
+}
+
+/* surfaces */
+.card {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: var(--shadow-1);
+  transition:
+    border-color var(--t-med) ease,
+    box-shadow var(--t-med) ease;
+}
+.card:hover {
+  border-color: var(--line-strong);
+}
+.statusbar {
+  background: var(--shell);
+  border-top-color: var(--line2);
+}
+.workbench .left,
+.workbench .right {
+  background: var(--panel);
+}
+.badge {
+  background: var(--panel3);
+}
+.pill {
+  background: var(--panel2);
+}
+.banner {
+  background: var(--panel2);
+}
+
+/* the dark bench chrome around the light work surfaces */
+.collapsers .mini {
+  background: rgba(28, 27, 25, 0.88);
+  border-color: rgba(242, 240, 235, 0.18);
+  color: var(--text);
+  backdrop-filter: blur(6px);
+}
+.collapsers .mini:hover:not(:disabled) {
+  background: rgba(54, 53, 48, 0.95);
+}
+.cables {
+  box-shadow: var(--shadow-2);
+}
+.pill.play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #7a2e12;
+  background: #fde8df;
+  border-color: #efb79f;
+}
+.play-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d9480f;
+  animation: vl-pulse 1.2s ease-in-out infinite;
+}
+@keyframes vl-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* the account in the header */
+.appbar-acct {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(242, 240, 235, 0.14);
+}
+.acct-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--shell-ink);
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(143, 209, 158, 0.18);
+}
+.appbar .appbar-acct button {
+  min-height: 32px;
+  color: var(--shell-muted);
+  border-color: rgba(242, 240, 235, 0.22);
+  background: transparent;
+}
+.appbar .appbar-acct button:hover:not(:disabled) {
+  color: var(--shell-ink);
+  background: rgba(242, 240, 235, 0.08);
+}
+.appbar {
+  border-bottom: 1px solid var(--line2);
+  box-shadow: none;
+}
+
+/* entrance motion: a screen, a card list or the guide's step appears; nothing that is being edited moves */
+@keyframes vl-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* screens and cards fade in where they will stay: no offset, so nothing changes position while it appears */
+.dash-main,
+.page,
+.toolmain,
+.dash-grid > *,
+.home section.card {
+  animation: vl-fade var(--t-slow) var(--ease) both;
+}
+.dash-grid > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.step {
+  animation: vl-fade var(--t-med) ease both;
+}
+.tabbody > * {
+  animation: vl-fade var(--t-med) ease both;
+}
+.banner,
+.canvas-hud.msg {
+  animation: vl-fade var(--t-med) ease both;
+}
+.loading {
+  animation: vl-fade 400ms ease 200ms both;
+}
+.reduced-motion .play-dot,
+.reduced-motion .dash-main,
+.reduced-motion .page {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabs > button::after {
+    transition: none;
   }
 }

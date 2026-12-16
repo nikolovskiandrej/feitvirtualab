@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-function localChromium(): string | undefined {
+export function localChromium(): string | undefined {
   if (process.env.PW_EXECUTABLE) return process.env.PW_EXECUTABLE;
   const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache', 'ms-playwright');
   try {

@@ -60,6 +60,8 @@ export interface CheckOutcome {
   targets: Target[];
   /** nets to highlight (attempt net names) */
   nets: string[];
+  /** sampled lanes of a sequence check (`trace`): levels 0/1, null = undefined, `perPeriod` samples per clock period */
+  trace?: { perPeriod: number; lanes: Array<{ name: string; v: Array<0 | 1 | null> }> };
 }
 
 export interface Evaluation {
@@ -580,6 +582,8 @@ function evalSequence(c: Extract<Check, { kind: 'sequence' }>, b: Binding, ctx: 
   // one sample: a quarter period after the clock edge; several: the middle of each slice of the period
   const phase = per === 1 ? 0.25 : 0.5;
   const samples: number[] = [];
+  const lanes: Array<Array<0 | 1 | null>> = (c.trace ?? []).map(() => []);
+  const lvl = (v: number | null): 0 | 1 | null => (v === 0 || v === 1 ? v : null);
   const k0 = Math.ceil(t0 * f - 1e-9);
   for (let k = 0; k < c.periods * per; k++) {
     const tq = (k0 + (k + phase) / per) / f;
@@ -598,6 +602,7 @@ function evalSequence(c: Extract<Check, { kind: 'sequence' }>, b: Binding, ctx: 
       for (const [pin, arr] of Object.entries(pins)) snap.i[pid][pin] = arr[lo];
     }
     const vals = c.outputs.map((o) => readOutput(o.read, snap, b, ctx).v);
+    if (c.trace) c.trace.forEach((o, j) => lanes[j].push(lvl(readOutput(o.read, snap, b, ctx).v)));
     if (vals.some((v) => v === null)) samples.push(NaN);
     else if (c.decode === 'seg7' || c.outputs.length === 1) samples.push(vals[0]!);
     else samples.push(vals.reduce((acc: number, v, k) => acc + (v as number) * (1 << k), 0));
@@ -608,9 +613,12 @@ function evalSequence(c: Extract<Check, { kind: 'sequence' }>, b: Binding, ctx: 
   let match = false;
   for (let off = 0; off < exp.length && !match; off++) match = obs.every((v, k) => v === exp[(off + k) % exp.length]);
   const shown = obs.map((v) => (Number.isNaN(v) ? 'X' : v < 0 ? '–' : String(v))).join(' ');
-  return match
+  const o = match
     ? outcome(true, 'sequence', 'SEQUENCE_OK', T(`Набљудувана низа: ${shown}`, `Observed sequence: ${shown}`))
     : outcome(false, 'sequence', 'SEQUENCE_WRONG', T(`Набљудувана низа: ${shown}; очекувана (циклично): ${exp.join(' ')}`, `Observed sequence: ${shown}; expected (cyclic): ${exp.join(' ')}`));
+  // the first period is skipped like in the comparison
+  if (c.trace) o.trace = { perPeriod: per, lanes: c.trace.map((t, j) => ({ name: t.name, v: lanes[j].slice(per) })) };
+  return o;
 }
 
 function evalMeasure(c: Extract<Check, { kind: 'measure' }>, b: Binding, ctx: CheckContext): CheckOutcome {

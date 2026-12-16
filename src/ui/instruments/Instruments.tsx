@@ -471,6 +471,23 @@ function Dmm() {
 
 // ───────────── NI ELVIS II+ ─────────────
 
+/** LED0–7 of the board; they follow the real-time replay of a slow circuit (playT) on their own */
+function UserLeds({ res }: { res: AnalysisResult | null }) {
+  const playT = useStore((s) => s.playT);
+  return (
+    <div className="userleds" aria-label="LED0–LED7">
+      {Array.from({ length: 8 }, (_, k) => {
+        const l = ledLevel(res, `__led${k}`, playT);
+        return (
+          <span key={k} className={`uled${l ? ' lit' : ''}`} style={l ? { opacity: 0.4 + 0.6 * l } : undefined} title={`LED${k}`}>
+            {k}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function NiPanels() {
   const { bench, conv, res } = useBench();
   const locale = useStore((s) => s.locale) as Locale;
@@ -486,16 +503,7 @@ function NiPanels() {
         <Toggle id="pw-ws" on={bench.power.workstation} hot={hot.has('power.workstation')} label={t('workstation')} onClick={() => S().editBench((b) => B.setPower(b, { workstation: !b.power.workstation }))} />
         <Toggle id="pw-board" on={bench.power.board} hot={hot.has('power.board')} label={t('boardPower')} onClick={() => S().editBench((b) => B.setPower(b, { board: !b.power.board }))} />
         <p className="muted small"><Rich text={powered ? (locale === 'mk' ? '+5 V, ±15 V, VPS, FGEN и DIO се достапни на плочата.' : '+5 V, ±15 V, VPS, FGEN and DIO are available on the board.') : locale === 'mk' ? 'Плочата нема напојување.' : 'The board is unpowered.'} /></p>
-        <div className="userleds" aria-label="LED0–LED7">
-          {Array.from({ length: 8 }, (_, k) => {
-            const l = ledLevel(res, `__led${k}`);
-            return (
-              <span key={k} className={`uled${l ? ' lit' : ''}`} style={l ? { opacity: 0.4 + 0.6 * l } : undefined} title={`LED${k}`}>
-                {k}
-              </span>
-            );
-          })}
-        </div>
+        <UserLeds res={res} />
       </div>
       <div className={`inst vps${hot.has('vps') || hot.has('vps.on') || hot.has('vps.vpos') ? ' target-ctl' : ''}`} data-testid="inst-vps">
         <h4>VPS</h4>

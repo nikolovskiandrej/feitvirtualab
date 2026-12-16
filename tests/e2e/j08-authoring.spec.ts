@@ -99,7 +99,10 @@ async function learnerRun(page: Page, R2: PartInst): Promise<void> {
   await expect(wwn, await wwn.innerText()).toHaveClass(/\bok\b/);
   await next();
   await expect(page.getByTestId('step')).toHaveAttribute('data-step', 'x4');
-  await page.locator('#q-q1').fill('7,5');
+  // the guide shows the question with its solution (no answer field since 0.3.3); the check answers with it
+  const solution = page.getByTestId('step').getByRole('region', { name: 'Решение' });
+  await expect(solution).toContainText('Колку изнесува');
+  await expect(page.locator('#q-q1')).toHaveCount(0);
   wwn = await checkStep(page);
   await expect(wwn, await wwn.innerText()).toHaveClass(/\bok\b/);
   await expect(page.getByTestId('lab-done')).toBeVisible();
@@ -140,7 +143,7 @@ test('J8 — author a lab from a document, self-test, run it as a learner, expor
   await page.getByTestId('auth-tab-att').click();
   const attach = page.getByTestId('auth-attach-input');
   await attach.setInputFiles({ name: 'test-sheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'utf8') });
-  await attach.setInputFiles({ name: 'schematic.png', mimeType: 'image/png', buffer: png });
+  await attach.setInputFiles({ name: 'schematic.png', mimeType: 'image/png', buffer: Buffer.from(png) });
   const list = page.locator('[data-testid="auth-attachments"] ul.attlist > li');
   await expect(list).toHaveCount(2);
   await list.filter({ hasText: 'schematic.png' }).locator('button.linkish').click();

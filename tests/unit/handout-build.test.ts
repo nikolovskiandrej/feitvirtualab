@@ -39,9 +39,9 @@ describe.runIf(hasMaterials)('handout → exercise (real PDFs)', () => {
     expect(r.st.length).toBe(r.ex.steps.length);
   }, 240000);
 
-  it('LD-2 … LD-6 become the guided labs: every “Show me” step passes its check and links to the handout page', async () => {
+  it('LD-2 … LD-7 become the guided labs: every “Show me” step passes its check and links to the handout page', async () => {
     const files = readdirSync(LD_DIR) as string[];
-    for (const n of [2, 3, 4, 5, 6]) {
+    for (const n of [2, 3, 4, 5, 6, 7]) {
       const file = files.find((f) => f.endsWith(`_br${n}.pdf`))!;
       const r = await make(`${LD_DIR}/${file}`);
       expect(r.spec.template, file).toBe('ld-guided');

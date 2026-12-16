@@ -509,6 +509,57 @@ deploy, do one last check on everything to check for bugs, after that you can co
 - Tests: J19 finishes the solved LD-6, restarts it from the banner and expects step 1, progress 0 and the pinned
   entry no longer „14/14“.
 
+### 0.4.0 — LD-7, private access, warm charcoal design (2026-12-16/17)
+Brief: LD ЛВ7 (`materijali/…/LD2026_LabVezba_br7.pdf`, 3 p.) as a guided lab like LD-6; a single-user sign-in in front
+of the whole site; a new visual design. Materials stay read-only.
+- **LD-7 done** (`src/lessons/library/ld7.ts`, 16 steps t0–t4; solved walkthrough `ld7solved.ts` via the generic
+  `solved.ts`): 3×3 LED matrix, two CD4017B mod-3 counters (RST←Q3), U1 clocked by FGEN 3 Hz drives the rows, U1.Q0
+  clocks U2, U2 drives the columns through BC109C inverters. Theory answers, timing diagram (`TimingSpec` +
+  `TimingDiagram.tsx`, expected vs observed lanes), simulated sequence D11-D21-…-D33, scope 300/100 Hz, faults.
+  Simulator fix: a CD4017 whose RESET is fed from its own Q3 no longer locks in X at power-up.
+  Handout import of LD-7 carries page refs forward (`buildGuided`). Tests: `tests/unit/ld7.test.ts` 13/13.
+- Slow circuits replay in real time: a bench run with FGEN ≤ 20 Hz simulates 18 clock periods (≤ 12 s) and
+  `playT` (store) walks through it (`src/ui/bench/playback.tsx`); board, 3D LEDs (per-LED setters, no scene rebuild)
+  and NI user LEDs follow it; a „во живо t / T s“ chip shows the replay.
+- Solved LD-6 and LD-7 pinned for the owner (signed-in owner account or `?kluc=` browser).
+- **Private access done** (`middleware.js`, `server/auth/*.js`, `api/auth/{login,logout,session}.js`,
+  `public/login.html` + `public/auth/*`): Vercel Routing Middleware checks an HMAC-SHA-256 signed session cookie
+  (`__Host-vl_session`, HttpOnly, Secure, SameSite=Lax; 12 h idle, 7 days max, refreshed hourly) before every file and
+  function; pages without a session → `/login?next=…`, other requests → 401; no configuration → 503 (fails closed).
+  Accounts only in env `AUTH_USERS` (scrypt N=2^15 r=8 p=1 hashes, `scripts/auth-user.mjs`), secret in env
+  `AUTH_SECRET`. Failed sign-ins limited 5/15 min per address+user, 20 per address (Upstash/KV REST if configured,
+  else per instance) plus a fixed delay. Local harness `npm run serve:private` (dist + same gateway).
+  Tests: `tests/unit/auth.test.ts` 22/22, `npm run e2e:auth` 6/6.
+- Node types: `@types/node` added (server typecheck `tsconfig.server.json`); the old `tests/e2e/node-shim.d.ts` removed.
+- Sign-in marker: next to the HttpOnly session cookie a readable `vl_signed_in=1` (no secret) tells the app and the
+  sign-in page whether to ask `/api/auth/session` at all (no failing request, no console error, on sites without
+  accounts — dev, `vite preview`, the e2e suite).
+- **Redesign done** (`src/ui/styles.css`): `:root` tokens rewritten — warm charcoal ladder bg #242422 → panel #2d2c29 →
+  panel2 #363530 → panel3 #3f3d38, lines #44423e/#5d5a54, text #f2f0eb/#b0ada5, accent #d97757 (fills, dark ink
+  #1c1b18 = 5.5:1) and `--accent-fg` #e8916f for orange text (≥ 5.3:1 on every surface), status fg/soft/line/fill
+  tokens; `color-scheme: dark`. **Work surfaces keep their light drawing palette**: `.canvas-wrap` (schematic, board,
+  3D HUDs), `.plot` re-declare the old light tokens; NI ELVIS instrument panels, 3D scene, board/3D models unchanged.
+  Design-system section at the end: neutral raised buttons, one orange primary, fields with orange focus ring,
+  underline tabs, cards, header account chip, entrance motion (screens, cards, step, tab bodies; 120–280 ms; all off
+  with „Намалено движење“ / prefers-reduced-motion), `:where()` keeps generic rules below component rules.
+  Logo/favicon fill → accent (`MARK_FILL`). J16 (contrast ≥ 4.5, overflow, targets, focus on 7 screens × 3 sizes):
+  3/3 ✓. Screens checked at 360×640, 390×844, 768×1024, 1366×768, 1920×1080 (sign-in, dashboard, library, LD-7
+  bench + guide): no sideways overflow.
+- LD-7 bookkeeping: coverage registry (SRC-LD-7, ld-7, guided lists), materials manifest +1 line (LD ЛВ7, read only:
+  `materials:verify` 14/14 identical), `COVERAGE.md` regenerated. J21 (solved LD-7 desktop + phone) 2/2 ✓;
+  `tests/unit/playback.test.ts` 2/2 ✓ (one LED at a time during the replay; the window average is dark — why the
+  replay exists).
+- Vercel env set 2026-12-17 as Secrets for Production + Preview: `AUTH_SECRET`, `AUTH_USERS` (hash verified against
+  the password before storing; nothing printed or written). How to change: `docs/AUTH.md`.
+- Checks (2026-12-17): `npm run typecheck` ✓ (app + server); `npx vitest run` 317 passed, 2 skipped (33 files);
+  `npm run build` ✓; `coverage:check` ✓; `materials:verify` 14/14 identical; `materials:selftest` 7/7;
+  `npm run e2e:auth` 6/6. Full `npm run e2e` (29.1 min): 57 passed, 3 failed — J10g (dist older than sources: I
+  edited files during the run), J12a (the new entrance slide moved the dashboard 0.7 px while the mark draws → the
+  entrance is now opacity only), J8 (pre-existing since 0.3.3: it still typed into an answer field the guide no longer
+  has → it now reads the shown „Решение“). Rerun of J8, J10, J12, J16 files: 19/19 ✓ → J1–J21 60/60.
+- Version 0.4.0. NEXT: commit on `release/0.4.0`, fast-forward `main`, push → live checks (sign-in, protected
+  URLs/assets, logout) → release report.
+
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`

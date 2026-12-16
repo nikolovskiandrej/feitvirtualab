@@ -13,6 +13,7 @@ import { COMPONENT_BY_TYPE, defaultParams } from '../../catalog/components';
 import { parseEng } from '../../core/units';
 import * as B from './benchEdit';
 import { ledLevel, segmentsLit } from '../results';
+import { PlayChip } from './playback';
 import { lessonTargetsBench } from '../lessons/targets';
 import { benchClick, benchToolHint, deleteBenchSelection, endpointInfo, placementPreview, toggleSwitch } from './benchActions';
 import { resistorBands, Cables } from './BoardView';
@@ -40,6 +41,9 @@ interface Ctx {
   viewKey?: string;
   /** the camera was moved by hand since it was last framed (a resized view is framed again only when it was not) */
   moved?: boolean;
+  /** brightness setters of the LEDs in the scene (learner LEDs by part id, NI user LEDs as __led0…7): the replay of a
+   *  slow circuit changes them without rebuilding the scene */
+  leds: Map<string, (level: number) => void>;
 }
 
 function mat(c: Ctx, color: string, opts: { emissive?: string; ei?: number; rough?: number; metal?: number; transparent?: number } = {}): THREE.MeshStandardMaterial {
@@ -112,6 +116,7 @@ function cylBetween(a: V3, b: V3, r: number, material: THREE.Material, bin: Arra
 const LED_COLORS: Record<string, string> = { RED: '#e53935', GREEN: '#43a047', YELLOW: '#fdd835', BLUE: '#1e88e5', WHITE: '#f5f5f5', ORANGE: '#fb8c00' };
 
 function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: Record<string, V3>, state: { lit: number | null; segs: Set<string> | null; halo: THREE.Texture }): THREE.Group {
+  // (an LED registers its brightness setter in c.leds)
   const grp = new THREE.Group();
   grp.userData.partId = part.id;
   const def = COMPONENT_BY_TYPE[part.type];
@@ -208,7 +213,9 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
       const m = String(params.model ?? 'LED_RED').toUpperCase();
       const col = LED_COLORS[Object.keys(LED_COLORS).find((k) => m.includes(k)) ?? 'RED'];
       const lit = state.lit ?? 0;
-      const lm = mat(c, col, { emissive: col, ei: lit ? 0.4 + 1.8 * lit : 0.02, rough: 0.25, transparent: lit ? 0.97 : 0.8 });
+      // its own material: the replay of a slow circuit changes the brightness without rebuilding the scene
+      const lm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.25, metalness: 0, emissive: col, emissiveIntensity: 0.02, transparent: true, opacity: 0.8 });
+      bin.push(lm);
       const g2 = new THREE.CylinderGeometry(2.5, 2.5, 4.2, 24);
       const g3 = new THREE.SphereGeometry(2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
       const g4 = new THREE.CylinderGeometry(2.9, 2.9, 0.8, 24);
@@ -238,14 +245,22 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
         const dirA = new THREE.Vector3(P['A'].x - ctr.x, 0, P['A'].z - ctr.z).normalize();
         add(sprite(c, bin, 'A', lift(P['A'], 1.2).addScaledVector(dirA, 1.6), 1.6, '#111', null));
       }
-      if (lit) {
-        const hm = new THREE.SpriteMaterial({ map: state.halo, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 + 0.5 * lit });
-        bin.push(hm);
-        const h = new THREE.Sprite(hm);
-        h.scale.set(14 + 10 * lit, 14 + 10 * lit, 1);
-        h.position.copy(lift(ctr, 6));
-        add(h);
-      }
+      const hm = new THREE.SpriteMaterial({ map: state.halo, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+      bin.push(hm);
+      const halo = new THREE.Sprite(hm);
+      halo.position.copy(lift(ctr, 6));
+      // the glow never takes a click meant for the board or a part
+      halo.raycast = () => undefined;
+      add(halo);
+      const setLevel = (lv: number) => {
+        lm.emissiveIntensity = lv ? 0.4 + 1.8 * lv : 0.02;
+        lm.opacity = lv ? 0.97 : 0.8;
+        halo.visible = lv > 0;
+        hm.opacity = 0.35 + 0.5 * lv;
+        halo.scale.set(14 + 10 * lv, 14 + 10 * lv, 1);
+      };
+      setLevel(lit);
+      c.leds.set(part.id, setLevel);
       for (const p of pts) add(cylBetween(p, lift(ctr, 2.2).lerp(lift(p, 2.2), 0.6), 0.25, leadM, bin));
       break;
     }
@@ -632,7 +647,7 @@ export default function Bench3D() {
     const dyn = new THREE.Group();
     const over = new THREE.Group();
     scene.add(stat, dyn, over);
-    const c: Ctx = { renderer, scene, camera, controls, stat, dyn, over, top: DECK_TOP + BOARD_T, frame: 0, mats: new Map(), trash: { stat: [], dyn: [], over: [] } };
+    const c: Ctx = { renderer, scene, camera, controls, stat, dyn, over, top: DECK_TOP + BOARD_T, frame: 0, mats: new Map(), trash: { stat: [], dyn: [], over: [] }, leds: new Map() };
     ctx.current = c;
     controls.addEventListener('change', () => requestRender());
     controls.addEventListener('start', () => {
@@ -802,6 +817,7 @@ export default function Bench3D() {
     c.trash.dyn.forEach((d) => d.dispose());
     c.trash.dyn = [];
     c.dyn.clear();
+    c.leds.clear();
     const bin = c.trash.dyn;
     const P3 = (id: string): V3 | null => {
       const q = B.endpointPos(bench, id, holeMap);
@@ -817,8 +833,9 @@ export default function Bench3D() {
         else P[pin] = q;
       }
       if (!ok) continue;
-      const lit = p.type === 'led' ? ledLevel(res, p.id) : null;
-      const segs = p.type === 'display.7seg' && res ? segmentsLit(res, p.id) : null;
+      const playT = useStore.getState().playT;
+      const lit = p.type === 'led' ? ledLevel(res, p.id, playT) : null;
+      const segs = p.type === 'display.7seg' && res ? segmentsLit(res, p.id, playT) : null;
       const g = buildPart(c, bin, p, P, { lit, segs, halo });
       c.dyn.add(g);
       if (sel.part === p.id) {
@@ -870,26 +887,51 @@ export default function Bench3D() {
       for (let k = 0; k < 8; k++) {
         const row = board.holes.find((h) => board.groups[h.group]?.signal === `LED${k}`);
         if (!row) continue;
-        const lv = ledLevel(res, `__led${k}`) ?? 0;
+        const lv = ledLevel(res, `__led${k}`, useStore.getState().playT) ?? 0;
         const x = Math.max(...board.holes.filter((h) => h.group === row.group).map((h) => h.x)) + 10.5;
         const g = new THREE.BoxGeometry(2, 1.2, 1.4);
         bin.push(g);
-        const lm = new THREE.Mesh(g, mat(c, lv ? '#ff3b30' : '#6d2b2b', { emissive: lv ? '#ff1a1a' : undefined, ei: lv ? 0.6 + lv : 0 }));
+        const um = new THREE.MeshStandardMaterial({ color: '#6d2b2b', roughness: 0.6, metalness: 0, emissive: '#ff1a1a', emissiveIntensity: 0 });
+        bin.push(um);
+        const lm = new THREE.Mesh(g, um);
         lm.position.set(x, c.top + 0.6, row.y);
         c.dyn.add(lm);
-        if (lv) {
-          const hm = new THREE.SpriteMaterial({ map: halo, color: '#ff3b30', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 * lv });
-          bin.push(hm);
-          const h = new THREE.Sprite(hm);
-          h.scale.set(8, 8, 1);
-          h.position.set(x, c.top + 1.5, row.y);
-          c.dyn.add(h);
-        }
+        const hm = new THREE.SpriteMaterial({ map: halo, color: '#ff3b30', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+        bin.push(hm);
+        const h = new THREE.Sprite(hm);
+        h.scale.set(8, 8, 1);
+        h.position.set(x, c.top + 1.5, row.y);
+        h.raycast = () => undefined;
+        c.dyn.add(h);
+        const setLevel = (v: number) => {
+          um.color.set(v ? '#ff3b30' : '#6d2b2b');
+          um.emissiveIntensity = v ? 0.6 + v : 0;
+          h.visible = v > 0;
+          hm.opacity = 0.5 * v;
+        };
+        setLevel(lv);
+        c.leds.set(`__led${k}`, setLevel);
       }
     }
     requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bench, res, sel, gen, board, holeMap, halo]);
+
+  // replay of a slow circuit (playback.tsx): only the LED brightness changes, without rebuilding the scene or
+  // re-rendering this component
+  useEffect(
+    () =>
+      useStore.subscribe((s, prev) => {
+        if (s.playT === prev.playT) return;
+        const c = ctx.current;
+        const r = s.run.target === 'bench' && s.run.result?.ok ? s.run.result : null;
+        if (!c || !r || !c.leds.size) return;
+        for (const [id, setLevel] of c.leds) setLevel(ledLevel(r, id, s.playT) ?? 0);
+        requestRender();
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   // ───────────── overlay: hover ring, group/net holes, targets, previews ─────────────
   const targets = useMemo(() => (lesson && bench ? lessonTargetsBench(bench, lesson).holes : []), [lesson, bench]);
@@ -1087,6 +1129,7 @@ export default function Bench3D() {
       <div ref={mount} className="three-mount" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} role="application" aria-label={`${tr(board.title, locale)} 3D. ${benchToolHint(locale, false)}`} />
       <div className="canvas-hud top">
         <span className="hud-hint">{benchToolHint(locale, false)}</span>
+        <PlayChip locale={locale} />
         {board.builtIn ? <span className={`pill ${powered ? 'ok' : 'off'}`}>{powered ? (locale === 'mk' ? 'плочата е напојувана' : 'board powered') : locale === 'mk' ? 'плочата НЕ е напојувана' : 'board NOT powered'}</span> : null}
         <button className="mini" onClick={() => resetView(false)} data-testid="view-reset">
           {t('resetView')}

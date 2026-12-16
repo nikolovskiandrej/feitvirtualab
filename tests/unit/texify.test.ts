@@ -88,7 +88,7 @@ describe('texify — automatic LaTeX for symbols in course text', () => {
   });
 
   it('the fixed formulas written in the interface (<Tex tex="…">) parse, with single backslashes', () => {
-    const files = readdirSync('src/ui', { recursive: true }).filter((f) => f.endsWith('.tsx'));
+    const files = (readdirSync('src/ui', { recursive: true }) as string[]).filter((f) => f.endsWith('.tsx'));
     let n = 0;
     for (const f of files) {
       const src = readFileSync(join('src/ui', f), 'utf8');

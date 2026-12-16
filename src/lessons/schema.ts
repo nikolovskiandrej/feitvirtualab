@@ -137,7 +137,18 @@ export type Check =
   /** clocked sequence observed on outputs over FGEN periods (bench) or clock periods (2D) */
   /** clocked sequence: outputs sampled `perPeriod` times per FGEN/clock period (mid-phase), the first period skipped;
    *  `collapse` merges repeated samples so states lasting half a period (asynchronous load/clear) still show */
-  | { kind: 'sequence'; outputs: Array<{ name: string; read: Read }>; expect: number[]; periods: number; decode?: 'binary' | 'seg7'; perPeriod?: number; collapse?: boolean }
+  | {
+      kind: 'sequence';
+      outputs: Array<{ name: string; read: Read }>;
+      expect: number[];
+      periods: number;
+      decode?: 'binary' | 'seg7';
+      perPeriod?: number;
+      collapse?: boolean;
+      /** extra signals sampled at the same instants and returned with the outcome (drawn as the observed timing
+       *  diagram of the step); they do not take part in the comparison */
+      trace?: Array<{ name: string; read: Read }>;
+    }
   | { kind: 'record'; table: string }
   | { kind: 'answer'; id: string }
   | { kind: 'equivalent'; ignoreTypes?: string[]; netAlias?: Record<string, string>; matchValues?: boolean }
@@ -203,6 +214,19 @@ export interface MeasureTable {
   analysis?: RunKind;
 }
 
+/**
+ * A timing diagram drawn with a step: each lane's expected level per sample (the list repeats), `perPeriod` samples
+ * per clock period. When the step's check is a `sequence` check with a `trace`, the lanes of the same name are drawn
+ * as the simulator observed them, aligned with the expected ones.
+ */
+export interface TimingSpec {
+  title?: Tr;
+  perPeriod: number;
+  /** clock periods drawn */
+  periods: number;
+  lanes: Array<{ name: string; expect: number[]; note?: Tr }>;
+}
+
 export type Target = { role: string; pin?: string; slot?: string } | { hole: string } | { signal: string } | { control: string };
 
 export type StepKind = 'info' | 'place' | 'connect' | 'set' | 'power' | 'measure' | 'answer' | 'compare' | 'observe' | 'run';
@@ -228,6 +252,8 @@ export interface Step {
   formula?: string;
   /** where the step comes from in the source document (shown as “стр. N”) */
   refs?: PageRef[];
+  /** expected (and, after a check, observed) timing diagram */
+  timing?: TimingSpec;
 }
 
 export interface SetupSpec {
@@ -384,8 +410,12 @@ function checkCheck(c: unknown, where: string, ctx: { roles: Set<string>; questi
       if (!isObj(c.expr)) err.push(`${where}: expr`);
       break;
     case 'sequence':
-      if (!Array.isArray(c.outputs) || c.outputs.length < 1 || c.outputs.length > 8) err.push(`${where}: outputs`);
+      if (!Array.isArray(c.outputs) || c.outputs.length < 1 || c.outputs.length > 16) err.push(`${where}: outputs`);
       else c.outputs.forEach((o: any, k: number) => checkRead(o?.read, `${where}.outputs[${k}]`, roles, err));
+      if (c.trace !== undefined) {
+        if (!Array.isArray(c.trace) || c.trace.length > 16) err.push(`${where}: trace`);
+        else c.trace.forEach((o: any, k: number) => (isStr(o?.name, 40) ? checkRead(o?.read, `${where}.trace[${k}]`, roles, err) : err.push(`${where}.trace[${k}]: name`)));
+      }
       if (!Array.isArray(c.expect) || c.expect.length > 64) err.push(`${where}: expect`);
       if (!finite(c.periods) || c.periods < 1 || c.periods > 64) err.push(`${where}: periods`);
       break;
@@ -515,6 +545,17 @@ export function validateExercise(raw: unknown): ExerciseValidation {
     if (s.questions !== undefined && !(Array.isArray(s.questions) && s.questions.every((q: unknown) => questions.has(q as string)))) err.push(`${w}: questions`);
     if (s.table !== undefined && !tables.has(s.table)) err.push(`${w}: table`);
     if (s.refs !== undefined && !(Array.isArray(s.refs) && s.refs.length <= 12 && s.refs.every(isPageRef))) err.push(`${w}: refs`);
+    if (s.timing !== undefined) {
+      const t = s.timing;
+      const okT =
+        isObj(t) &&
+        finite(t.perPeriod) && t.perPeriod >= 1 && t.perPeriod <= 8 &&
+        finite(t.periods) && t.periods >= 1 && t.periods <= 64 &&
+        (t.title === undefined || isTr(t.title)) &&
+        Array.isArray(t.lanes) && t.lanes.length >= 1 && t.lanes.length <= 16 &&
+        t.lanes.every((l: any) => isObj(l) && isStr(l.name, 40) && Array.isArray(l.expect) && l.expect.length >= 1 && l.expect.length <= 256 && l.expect.every((v: unknown) => v === 0 || v === 1) && (l.note === undefined || isTr(l.note)));
+      if (!okT) err.push(`${w}: timing`);
+    }
   });
   raw.sources.forEach((s: any, k: number) => {
     if (isObj(s) && s.attachment !== undefined && !isStr(s.attachment, 200)) err.push(`sources[${k}]: attachment`);

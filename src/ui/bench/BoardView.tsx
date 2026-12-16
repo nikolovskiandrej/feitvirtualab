@@ -10,6 +10,7 @@ import { COMPONENT_BY_TYPE, defaultParams } from '../../catalog/components';
 import { parseEng, formatEng } from '../../core/units';
 import * as B from './benchEdit';
 import { ledLevel, nodeV, segmentsLit } from '../results';
+import { PlayChip } from './playback';
 import { lessonTargetsBench } from '../lessons/targets';
 import { benchClick, BenchMessage, benchToolHint, deleteBenchSelection, endpointInfo, placementPreview, toggleSwitch } from './benchActions';
 
@@ -351,6 +352,7 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
   const occ = useMemo(() => (bench ? B.occupancy(bench) : new Map<string, string>()), [bench]);
   const terms = board ? terminalsOf(board) : [];
   const res = !readOnly && run.target === 'bench' && run.result?.ok ? run.result : null;
+  const playT = useStore((s) => (readOnly ? null : s.playT));
   const stale = !readOnly && isStale({ run, project });
   const targets = useMemo(() => (lesson && bench && !readOnly ? lessonTargetsBench(bench, lesson).holes : []), [lesson, bench, readOnly]);
 
@@ -656,7 +658,7 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
             ? Array.from({ length: 8 }, (_, k) => {
                 const row = board.holes.find((h) => board.groups[h.group]?.signal === `LED${k}`);
                 if (!row) return null;
-                const lv = ledLevel(res, `__led${k}`);
+                const lv = ledLevel(res, `__led${k}`, playT);
                 const x = Math.max(...board.holes.filter((h) => h.group === row.group).map((h) => h.x)) + 10.5;
                 return (
                   <g key={`uled${k}`}>
@@ -739,8 +741,8 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
           {bench.parts.map((p) => {
             const g = geo(p, pos);
             if (!g) return null;
-            const lit = p.type === 'led' ? ledLevel(res, p.id) : null;
-            const segs = p.type === 'display.7seg' && res ? segmentsLit(res, p.id) : null;
+            const lit = p.type === 'led' ? ledLevel(res, p.id, playT) : null;
+            const segs = p.type === 'display.7seg' && res ? segmentsLit(res, p.id, playT) : null;
             return (
               <g
                 key={p.id}
@@ -829,6 +831,7 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
       </svg>
       <div className="canvas-hud top">
         <span>{toolHint}</span>
+        <PlayChip locale={locale} />
         {board.builtIn ? (
           <span className={`pill ${powered ? 'ok' : 'off'}`}>{powered ? (locale === 'mk' ? 'плочата е напојувана' : 'board powered') : locale === 'mk' ? 'плочата НЕ е напојувана' : 'board NOT powered'}</span>
         ) : null}
