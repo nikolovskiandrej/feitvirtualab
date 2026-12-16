@@ -557,8 +557,17 @@ of the whole site; a new visual design. Materials stay read-only.
   edited files during the run), J12a (the new entrance slide moved the dashboard 0.7 px while the mark draws → the
   entrance is now opacity only), J8 (pre-existing since 0.3.3: it still typed into an answer field the guide no longer
   has → it now reads the shown „Решение“). Rerun of J8, J10, J12, J16 files: 19/19 ✓ → J1–J21 60/60.
-- Version 0.4.0. NEXT: commit on `release/0.4.0`, fast-forward `main`, push → live checks (sign-in, protected
-  URLs/assets, logout) → release report.
+- Version 0.4.0, commit `957de52` on `release/0.4.0`, `main` fast-forwarded and pushed; live 30 s later. Live checks
+  (scratchpad script, credentials from the environment, nothing printed): 21/21 — `/login` with the kept address,
+  401 for assets/vendor/api without a session, wrong password refused without a cookie, sign-in opens the lab,
+  cookie HttpOnly+Secure+Lax 12 h, reload, account chip, both solved labs pinned, 0.4.0 served, sign-out, closed
+  again, assets 401 after sign-out. Release report: `docs/RELEASE-REPORT.mk.md` „Издание 0.4.0“.
+
+### NEXT (exact)
+1. Optional: Vercel Marketplace → Upstash Redis for a shared limit on failed sign-ins (`KV_REST_API_URL`,
+   `KV_REST_API_TOKEN` are picked up by `server/auth/ratelimit.js` without code changes); redeploy.
+2. Password change: `docs/AUTH.md` („Промена на лозинка“).
+3. Everything else as listed before (8 topics without sheets, G-04 pinouts, Firefox project).
 
 ### NEXT (exact)
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
