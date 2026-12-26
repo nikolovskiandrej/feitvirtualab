@@ -16,7 +16,7 @@ import { ledLevel, segmentsLit } from '../results';
 import { PlayChip } from './playback';
 import { lessonTargetsBench } from '../lessons/targets';
 import { benchClick, benchToolHint, deleteBenchSelection, endpointInfo, placementPreview, toggleSwitch } from './benchActions';
-import { resistorBands, Cables } from './BoardView';
+import { resistorBands, knobAngle, Cables } from './BoardView';
 import { arduinoUno, bnc, BOARD_TOP, BREADBOARD_T, boardTexture, contactShadow, environment, picoModule, resistorBodyGeometry, TABLE_GENERIC, tableMaterial, unoHeaderTop, wireEnd, workstation, terminalStrip } from './models3d';
 
 type Locale = 'mk' | 'en';
@@ -44,6 +44,8 @@ interface Ctx {
   /** brightness setters of the LEDs in the scene (learner LEDs by part id, NI user LEDs as __led0…7): the replay of a
    *  slow circuit changes them without rebuilding the scene */
   leds: Map<string, (level: number) => void>;
+  /** the same for the lit segments of the 7-segment displays, by part id */
+  segs: Map<string, (lit: Set<string>) => void>;
 }
 
 function mat(c: Ctx, color: string, opts: { emissive?: string; ei?: number; rough?: number; metal?: number; transparent?: number } = {}): THREE.MeshStandardMaterial {
@@ -116,7 +118,7 @@ function cylBetween(a: V3, b: V3, r: number, material: THREE.Material, bin: Arra
 const LED_COLORS: Record<string, string> = { RED: '#e53935', GREEN: '#43a047', YELLOW: '#fdd835', BLUE: '#1e88e5', WHITE: '#f5f5f5', ORANGE: '#fb8c00' };
 
 function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: Record<string, V3>, state: { lit: number | null; segs: Set<string> | null; halo: THREE.Texture }): THREE.Group {
-  // (an LED registers its brightness setter in c.leds)
+  // (an LED registers its brightness setter in c.leds, a display its segments in c.segs)
   const grp = new THREE.Group();
   grp.userData.partId = part.id;
   const def = COMPONENT_BY_TYPE[part.type];
@@ -294,8 +296,7 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
       add(m);
       const k = new THREE.Mesh(g3, mat(c, '#eeeeee'));
       k.position.copy(lift(ctr, 6.5));
-      const pos = Number(parseEng(String(params.pos ?? '50'), '%').value) || 50;
-      k.rotation.y = -((-135 + (270 * pos) / 100) * Math.PI) / 180;
+      k.rotation.y = -knobAngle(params.pos);
       add(k);
       const ig = new THREE.BoxGeometry(0.5, 0.4, 2.6);
       bin.push(ig);
@@ -415,23 +416,24 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
       cv.width = 160;
       cv.height = 240;
       const g = cv.getContext('2d')!;
-      g.fillStyle = '#1b1b1b';
-      g.fillRect(0, 0, 160, 240);
-      g.lineCap = 'round';
-      g.lineWidth = 18;
       const seg: Record<string, [number, number, number, number]> = { a: [45, 30, 115, 30], b: [125, 40, 125, 110], c: [125, 130, 125, 200], d: [45, 210, 115, 210], e: [35, 130, 35, 200], f: [35, 40, 35, 110], g: [45, 120, 115, 120] };
-      for (const [s, [ax, ay, bx, by]] of Object.entries(seg)) {
-        const on = state.segs?.has(s);
-        g.strokeStyle = on ? '#ff3b30' : '#3a2626';
+      const draw = (lit: Set<string>) => {
+        g.fillStyle = '#1b1b1b';
+        g.fillRect(0, 0, 160, 240);
+        g.lineCap = 'round';
+        g.lineWidth = 18;
+        for (const [s, [ax, ay, bx, by]] of Object.entries(seg)) {
+          g.strokeStyle = lit.has(s) ? '#ff3b30' : '#3a2626';
+          g.beginPath();
+          g.moveTo(ax, ay);
+          g.lineTo(bx, by);
+          g.stroke();
+        }
+        g.fillStyle = lit.has('dp') ? '#ff3b30' : '#3a2626';
         g.beginPath();
-        g.moveTo(ax, ay);
-        g.lineTo(bx, by);
-        g.stroke();
-      }
-      g.fillStyle = state.segs?.has('dp') ? '#ff3b30' : '#3a2626';
-      g.beginPath();
-      g.arc(145, 220, 9, 0, Math.PI * 2);
-      g.fill();
+        g.arc(145, 220, 9, 0, Math.PI * 2);
+        g.fill();
+      };
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
       const lm = new THREE.MeshBasicMaterial({ map: tex });
@@ -441,14 +443,25 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
       face.rotation.x = -Math.PI / 2;
       face.position.set((x0 + x1) / 2, first.y + 8.02, (z0 + z1) / 2);
       add(face);
-      if (state.segs?.size) {
-        const hm = new THREE.SpriteMaterial({ map: state.halo, color: '#ff3b30', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 });
-        bin.push(hm);
-        const h = new THREE.Sprite(hm);
-        h.scale.set(22, 22, 1);
-        h.position.set((x0 + x1) / 2, first.y + 9, (z0 + z1) / 2);
-        add(h);
-      }
+      const hm = new THREE.SpriteMaterial({ map: state.halo, color: '#ff3b30', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 });
+      bin.push(hm);
+      const h = new THREE.Sprite(hm);
+
+      h.position.set((x0 + x1) / 2, first.y + 9, (z0 + z1) / 2);
+      h.raycast = () => undefined;
+      add(h);
+      let shown = '-';
+      const setSegs = (lit: Set<string>) => {
+        const key = [...lit].sort().join('');
+        if (key === shown) return;
+        shown = key;
+        draw(lit);
+        tex.needsUpdate = true;
+        h.visible = lit.size > 0;
+        h.scale.setScalar(lit.size ? 22 : 1e-3); // an unlit glow does not widen the selection box
+      };
+      setSegs(state.segs ?? new Set());
+      c.segs.set(part.id, setSegs);
       for (const p of pts) add(cylBetween(p, lift(p, 1.2), 0.25, leadM, bin));
       break;
     }
@@ -647,7 +660,7 @@ export default function Bench3D() {
     const dyn = new THREE.Group();
     const over = new THREE.Group();
     scene.add(stat, dyn, over);
-    const c: Ctx = { renderer, scene, camera, controls, stat, dyn, over, top: DECK_TOP + BOARD_T, frame: 0, mats: new Map(), trash: { stat: [], dyn: [], over: [] }, leds: new Map() };
+    const c: Ctx = { renderer, scene, camera, controls, stat, dyn, over, top: DECK_TOP + BOARD_T, frame: 0, mats: new Map(), trash: { stat: [], dyn: [], over: [] }, leds: new Map(), segs: new Map() };
     ctx.current = c;
     controls.addEventListener('change', () => requestRender());
     controls.addEventListener('start', () => {
@@ -820,6 +833,7 @@ export default function Bench3D() {
     c.trash.dyn = [];
     c.dyn.clear();
     c.leds.clear();
+    c.segs.clear();
     const bin = c.trash.dyn;
     const P3 = (id: string): V3 | null => {
       const q = B.endpointPos(bench, id, holeMap);
@@ -919,7 +933,7 @@ export default function Bench3D() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bench, res, sel, gen, board, holeMap, halo]);
 
-  // replay of a slow circuit (playback.tsx): only the LED brightness changes, without rebuilding the scene or
+  // replay of a slow circuit (playback.tsx): only the LEDs and display segments change, without rebuilding the scene or
   // re-rendering this component
   useEffect(
     () =>
@@ -927,8 +941,9 @@ export default function Bench3D() {
         if (s.playT === prev.playT) return;
         const c = ctx.current;
         const r = s.run.target === 'bench' && s.run.result?.ok ? s.run.result : null;
-        if (!c || !r || !c.leds.size) return;
+        if (!c || !r || !(c.leds.size || c.segs.size)) return;
         for (const [id, setLevel] of c.leds) setLevel(ledLevel(r, id, s.playT) ?? 0);
+        for (const [id, setSegs] of c.segs) setSegs(segmentsLit(r, id, s.playT));
         requestRender();
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

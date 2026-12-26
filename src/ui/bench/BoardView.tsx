@@ -34,6 +34,12 @@ export function resistorBands(R: number): string[] {
   return [BAND[Math.floor(d / 10)], BAND[d % 10], mult, GOLD];
 }
 
+/** angle of a potentiometer's knob: −135° at 0 %, +135° at 100 % */
+export function knobAngle(pos: unknown): number {
+  const r = parseEng(String(pos ?? '50'), '%');
+  return ((-135 + 2.7 * (r.ok ? Math.max(0, Math.min(100, r.value)) : 50)) * Math.PI) / 180;
+}
+
 const LED_COLORS: Record<string, string> = { RED: '#e53935', GREEN: '#43a047', YELLOW: '#fdd835', BLUE: '#1e88e5', WHITE: '#f5f5f5', ORANGE: '#fb8c00' };
 function ledColor(p: BenchPart): string {
   const m = String(p.params.model ?? 'LED_RED').toUpperCase();
@@ -199,8 +205,7 @@ function PartBody({ part, g, sel, lit, segs, onToggle }: { part: BenchPart; g: P
       );
     }
     case 'pot': {
-      const pos = Number(parseEng(String(params.pos ?? '50'), '%').value) || 50;
-      const ang = (-135 + (270 * pos) / 100) * (Math.PI / 180);
+      const ang = knobAngle(params.pos);
       return (
         <g data-part={part.id} className="bpart">
           <rect x={g.c.x - 4.6} y={g.c.y - 4.6} width={9.2} height={9.2} rx={0.8} fill="#1e5aa8" stroke={stroke} strokeWidth={sw} />
@@ -565,6 +570,13 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
     const w = toWorld(e.clientX, e.clientY);
     act(nearest(w));
   };
+  // a touch the system took over (a second hand, a notification) is not a click, and must not count as a held finger
+  const onPointerCancel = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    pinch.current = null;
+    drag.current = null;
+    consumed.current = false;
+  };
   const onWheel = (e: React.WheelEvent) => {
     const r = svgRef.current!.getBoundingClientRect();
     const cx = e.clientX - r.left;
@@ -610,6 +622,7 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={() => {
           setHover(null);
           setMouse(null);
