@@ -380,7 +380,7 @@ export const ld5 = exercise({
     { id: 'q5-fb', prompt: tr('Фреквенција на B', 'Frequency of B'), type: 'number', unit: 'Hz', expect: { value: 250, tolRel: 0.02 }, demo: '250' },
     choiceQ(
       'q5-order3',
-      tr('Редослед (A, B, C) по секој такт при 4 Hz:', 'State (A, B, C) after each clock at 4 Hz:'),
+      tr('Состојба (A, B, C) по секој такт при 4 Hz (A = Q1 од Задача 2, сега без LED):', 'State (A, B, C) after each clock at 4 Hz (A = Q1 from Task 2, now without an LED):'),
       [
         ['seq', tr('110 → 011 → 100 → 000 → … (C светнува само кога B бил 1 пред тактот)', '110 → 011 → 100 → 000 → … (C lights only when B was 1 before the clock)')],
         ['all', tr('C секогаш е еднакво на B', 'C always equals B')],
