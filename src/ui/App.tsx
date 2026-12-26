@@ -223,14 +223,6 @@ function Toolbar() {
           {copied ? `✓ ${locale === 'mk' ? 'Копирано' : 'Copied'}` : `⧉ ${locale === 'mk' ? 'Копирај' : 'Copy'}`}
         </button>
       ) : null}
-      <div className="seg small" role="group" aria-label={t('language')}>
-        <button className={locale === 'mk' ? 'on' : ''} aria-pressed={locale === 'mk'} onClick={() => S().setLocale('mk')}>
-          МК
-        </button>
-        <button className={locale === 'en' ? 'on' : ''} aria-pressed={locale === 'en'} onClick={() => S().setLocale('en')}>
-          EN
-        </button>
-      </div>
     </header>
   );
 }

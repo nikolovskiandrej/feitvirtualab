@@ -830,8 +830,7 @@ export const useStore = create<State>((set, get) => {
 
 import { LESSON_BY_ID, SOLVED } from '../lessons/library';
 
-/** a built-in lab (the solved walkthroughs included: a shared link opens them in any browser; only the dashboard
- *  pin is the author's, see owner.ts) or one imported in this browser */
+/** a built-in lab (the solved walkthroughs included: a shared link opens them) or one imported in this browser */
 export function findExercise(id: string, custom: Exercise[]): Exercise | null {
   return LESSON_BY_ID[id] ?? custom.find((e) => e.id === id) ?? null;
 }

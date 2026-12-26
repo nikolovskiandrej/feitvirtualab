@@ -12,7 +12,6 @@ const ex = LESSON_BY_ID['ld-7-resena'];
 test('J21 — solved LD-7: pinned after LD-6, every step performed with “Покажи ми”, timing diagram matches', async ({ page }) => {
   test.setTimeout(400_000);
   const w = watchPage(page);
-  await page.addInitScript(() => localStorage.setItem('fvl.owner', '1'));
   await openHome(page);
   const pinned = page.getByTestId('solved-ld7');
   await expect(pinned).toContainText('Решена ЛВ 7');

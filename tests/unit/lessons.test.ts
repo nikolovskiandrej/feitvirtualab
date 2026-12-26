@@ -6,6 +6,7 @@ import { completeStep, demoStep, evaluateStep, isFinished, newProgress, recordRo
 import { checkAnswer } from '../../src/lessons/checks';
 import { applyAction, applyActions, type Work } from '../../src/lessons/actions';
 import type { CheckOutcome } from '../../src/lessons/checks';
+import { findExercise } from '../../src/ui/store';
 
 const env: EvalEnv = { sim: (r) => runAnalysis({ reqId: 0, ...r }) };
 
@@ -187,6 +188,9 @@ function ex_q(ex: Exercise, id: string) {
 
 describe('solved LD-6 walkthrough (pinned on the dashboard)', () => {
   const ex = LESSON_BY_ID['ld-6-resena'];
+  it('is found by its id, as a shared link opens it, beside the ordinary lab', () => {
+    for (const id of ['ld-6-resena', 'ld-7-resena', 'ld-6']) expect(findExercise(id, [])?.id).toBe(id);
+  });
   it('is valid, asks nothing, carries the answers in its steps and “Покажи ми” completes every step', () => {
     expect(validateExercise(JSON.parse(JSON.stringify(ex))).errors).toEqual([]);
     expect(ex.questions ?? []).toEqual([]);

@@ -7,7 +7,6 @@ import { dateText, t, tr } from '../i18n/i18n';
 import { LESSON_BY_ID } from '../lessons/library';
 import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
 import { LD7_SOLVED_ID } from '../lessons/library/ld7solved';
-import { isOwner } from './owner';
 import type { Exercise } from '../lessons/schema';
 import { deleteDraft, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
 import { exportProject, importProject, Project } from '../storage/project';
@@ -62,12 +61,9 @@ export function Home() {
     return !!ex && (m.done ?? 0) < ex.steps.length;
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
-  // the solved LD-6 and LD-7 walkthroughs are pinned first in the project list, only for the owner (a browser
-  // unlocked with the private link: owner.ts); a saved attempt is resumed from there. Elsewhere an
-  // attempt opened from a shared link is an ordinary project.
-  const owner = isOwner();
+  // the solved LD-6 and LD-7 walkthroughs are pinned first in the project list; a saved attempt is resumed from there
   const pins = [LD6_SOLVED_ID, LD7_SOLVED_ID].map((id) => ({ id, ex: LESSON_BY_ID[id], meta: (metas ?? []).find((m) => m.lesson === id) })).filter((x) => !!x.ex);
-  const projects = (metas ?? []).filter((m) => !owner || !pins.some((x) => x.id === m.lesson));
+  const projects = (metas ?? []).filter((m) => !pins.some((x) => x.id === m.lesson));
   const openSolved = async (pin: (typeof pins)[number]) => {
     try {
       const p = pin.meta ? await loadProject(pin.meta.id) : null;
@@ -167,8 +163,8 @@ export function Home() {
           <div className="dash-main-col">
             <PdfImport onDone={() => void refresh()} />
 
-            {/* on a phone the list comes first when there is something in it */}
-            <div className={`dash-recent${owner || projects.length || drafts.length ? ' lead' : ''}`}>
+            {/* on a phone the list comes first */}
+            <div className="dash-recent">
               {pending ? (
               <section className={`import-preview ${pending.kind === 'error' ? 'bad' : ''}`} role="dialog" aria-label={t('importFile')} data-testid="import-preview">
                 <h3>{pending.name}</h3>
@@ -260,11 +256,6 @@ export function Home() {
                   </label>
                 </div>
                 {listErr ? <p className="err">{listErr}</p> : null}
-                {metas && !owner && !projects.length && !drafts.length ? (
-                  <p className="muted empty" data-testid="empty-recent">
-                    {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
-                  </p>
-                ) : null}
                 {drafts.length ? (
                   <>
                     <h3 className="sub">{mk ? 'Вежби од PDF (нацрти)' : 'Labs from PDF (drafts)'}</h3>
@@ -300,25 +291,23 @@ export function Home() {
                 ) : null}
                 {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
                 <ul className="recent-list">
-                  {owner
-                    ? pins.map(({ id, ex: solved, meta: solvedMeta }) => (
-                        <li key={id} className="pinned" data-testid={id === LD6_SOLVED_ID ? 'solved-ld6' : 'solved-ld7'}>
-                          <button className="linkish" onClick={() => void openSolved({ id, ex: solved, meta: solvedMeta })}>
-                            <b>{tr(solved.title, locale)}</b>
-                          </button>
-                          <span className="muted small">
-                            {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
-                          </span>
-                          <span className="spacer" />
-                          <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
-                          {solvedMeta ? (
-                            <button className="mini" onClick={() => void removeProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
-                              {mk ? 'Почни одново' : 'Start over'}
-                            </button>
-                          ) : null}
-                        </li>
-                      ))
-                    : null}
+                  {pins.map(({ id, ex: solved, meta: solvedMeta }) => (
+                    <li key={id} className="pinned" data-testid={id === LD6_SOLVED_ID ? 'solved-ld6' : 'solved-ld7'}>
+                      <button className="linkish" onClick={() => void openSolved({ id, ex: solved, meta: solvedMeta })}>
+                        <b>{tr(solved.title, locale)}</b>
+                      </button>
+                      <span className="muted small">
+                        {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
+                      </span>
+                      <span className="spacer" />
+                      <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
+                      {solvedMeta ? (
+                        <button className="mini" onClick={() => void removeProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
+                          {mk ? 'Почни одново' : 'Start over'}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
                 {projects.slice(0, 30).map((m) => (
                   <li key={m.id} data-testid="recent-item">
                     <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>

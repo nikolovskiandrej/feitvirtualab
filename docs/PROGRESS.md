@@ -795,5 +795,11 @@ history: placeholders, test fixtures and the dummy hash only.
   `docs/AUTH.md`); revert that commit to bring it back. `/login` redirects to `/`; source maps are not built. Merged into `main`, live
   check passed. `AUTH_SECRET` and `AUTH_USERS` are still set in the Vercel project and are no longer read.
 
+### J. 0.4.2 — solved labs on the dashboard, one language switch — done
+- The solved LD-6 and LD-7 are pinned on the dashboard for every visitor (at the author's request; without the sign-in nothing marked
+  the author's browser). `src/ui/owner.ts` and the `?kluc=` link are removed; `fvl.owner` in a browser is ignored.
+- The MK/EN switch is removed from the bar above an open lab or circuit; the language is chosen in the settings on the dashboard.
+- „Се вчитува…“ over the light bench area had a contrast of 2.17 : 1 while the 3D view loads (found by J16 on a phone); fixed.
+
 ### NEXT
 1. Everything else as before (8 topics without sheets, G-04 pinouts, Firefox project).

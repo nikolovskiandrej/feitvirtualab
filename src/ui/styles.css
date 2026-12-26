@@ -68,7 +68,8 @@
 
 /* work surfaces: the schematic and board canvases, plots and their read-outs keep the light drawing palette */
 .canvas-wrap,
-.plot {
+.plot,
+.canvas > .loading {
   --text: #1b2430;
   --muted: #59616c;
   --faint: #6b727c;
@@ -476,11 +477,6 @@ svg :focus-visible {
 }
 .seg > button:last-child {
   border-right: 0;
-}
-.seg.small > button {
-  padding: 2px 8px;
-  font-size: 12px;
-  min-height: 24px;
 }
 .tabs {
   display: flex;
@@ -3166,9 +3162,6 @@ h3.sub {
 .resume button {
   margin-top: 8px;
 }
-.empty {
-  padding: 6px 0;
-}
 .recent-list.drafts .badge {
   font-size: 11px;
 }
@@ -3595,11 +3588,8 @@ h3.sub {
   .dash-grid .resume {
     order: -2;
   }
-  .dash-recent.lead {
+  .dash-recent {
     order: -1;
-  }
-  .dash-recent:not(.lead) {
-    order: 1;
   }
   .dash-side > .tools {
     order: 2;

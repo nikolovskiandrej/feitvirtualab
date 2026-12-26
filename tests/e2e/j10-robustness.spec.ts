@@ -82,7 +82,10 @@ function exercise(id: string, title: string, extra: Record<string, unknown> = {}
 test('J10a — empty state: no projects, an empty canvas, nothing claimed as a result, an emptied circuit drops its result', async ({ page }) => {
   const w = watchPage(page);
   await openHome(page);
-  await expect(page.getByTestId('empty-recent')).toHaveText('Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.');
+  // only the two solved labs, not started
+  await expect(page.locator('.recent-list li')).toHaveCount(2);
+  await expect(page.getByTestId('solved-ld6')).toContainText('чекори со „Покажи ми“');
+  await expect(page.getByTestId('solved-restart')).toHaveCount(0);
   await expect(page.getByTestId('recovered')).toHaveCount(0);
   await page.getByTestId('new-2d').click();
   await expect(page.locator('.empty-hint')).toHaveText(/^Празно коло\./);

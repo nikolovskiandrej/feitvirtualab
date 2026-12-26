@@ -1,7 +1,7 @@
 // Journey 12: the dashboard. The Virtual Lab mark draws itself on the first dashboard visit of a browser session
 // (not again in that session, never with reduced motion, not for direct links) while every action is usable at
-// once and nothing moves; „Внеси PDF вежба“ is the primary action, reachable by keyboard; worked solutions are in
-// the lab library, not on the dashboard; direct links open a lab or the library; 360 × 640 fits; the settings dialog.
+// once and nothing moves; „Внеси PDF вежба“ is the primary action, reachable by keyboard; the only worked
+// solutions on the dashboard are the pinned LD-6 and LD-7; direct links open a lab or the library; 360 × 640 fits; the settings dialog.
 import { expect, test, Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openHome, watchPage } from './helpers';
@@ -43,7 +43,8 @@ test('J12a — first visit: the mark is drawn once per session, actions work dur
   await page.reload();
   await expect(page.getByTestId('brand')).toHaveAttribute('data-anim', 'off');
   expect(await animName(page, '.brand .bm-wave')).toBe('none');
-  // the dashboard holds no worked solutions: labs and „Покажи ми“ are in the library only
+  // the dashboard pins the solved LD-6 and LD-7; the labs and „Покажи ми“ are in the library only
+  await expect(page.locator('li.pinned')).toHaveCount(2);
   await expect(page.locator('[data-testid^="lesson-"]')).toHaveCount(0);
   await expect(page.locator('[data-testid^="demo-"]')).toHaveCount(0);
   await page.getByTestId('nav-library').click();
@@ -68,6 +69,9 @@ test('J12c — direct links: a lab and the library open without the dashboard', 
   const w = watchPage(page);
   await page.goto('./#/lab/oek-rc');
   await expect(page.getByTestId('lesson-panel')).toBeVisible();
+  // the language is chosen in the settings only: the bar above a lab has no switch
+  await expect(page.getByRole('toolbar')).toBeVisible();
+  await expect(page.getByRole('toolbar').getByRole('button', { name: /^(МК|MK|EN)$/ })).toHaveCount(0);
   await expect(page.getByTestId('brand')).toHaveCount(0);
   // the attempt is saved; the same link reopens it
   await expect(page.getByTestId('save-state')).toHaveText('✓ Зачувано', { timeout: 20_000 }).catch(() => undefined);
