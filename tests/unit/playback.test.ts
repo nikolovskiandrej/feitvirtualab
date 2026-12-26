@@ -51,6 +51,35 @@ describe('replay of a slow bench circuit', () => {
     for (const id of leds) expect(ledLevel(res, id) ?? 0).toBeLessThan(0.35);
   }, 120_000);
 
+  it('LD-7 at 900 Hz: the multiplexed matrix is seen fully lit, dimmer than one LED lit all the time', () => {
+    const ex = LESSON_BY_ID['ld-7'];
+    let work = startWork(ex);
+    let p = newProgress(ex, 'demo');
+    ex.steps.forEach((_, i) => {
+      const d = demoStep(ex, p, work, env, i);
+      work = d.work;
+      p = d.progress;
+    });
+    expect(work.bench!.instruments.fgen.freq).toBe(900);
+    const run = () => {
+      const req = requestFor({ bench: work.bench, doc: work.doc } as unknown as Project, '3d');
+      return runAnalysis({ reqId: 1, kind: req.kind, doc: req.doc, window: req.window, maxPeriods: req.maxPeriods });
+    };
+    const res = run();
+    expect(replaySpan(res)).toBeNull();
+    const leds = work.bench!.parts.filter((x) => x.type === 'led').map((x) => x.id);
+    for (const id of leds) {
+      expect(ledLevel(res, id)!, id).toBeGreaterThan(0.2);
+      expect(ledLevel(res, id)!, id).toBeLessThan(0.35);
+    }
+    // the clock stopped: one LED stays lit at full brightness, the others are dark
+    work = { ...work, bench: { ...work.bench!, instruments: { ...work.bench!.instruments, fgen: { ...work.bench!.instruments.fgen, on: false } } } };
+    const still = run();
+    const on = leds.map((id) => ledLevel(still, id)!).filter((x) => x > 0);
+    expect(on.length).toBe(1);
+    expect(on[0]).toBeGreaterThan(0.5);
+  }, 120_000);
+
   it('a fast or a 2D result is not replayed', () => {
     expect(replaySpan(null)).toBeNull();
     const ex = LESSON_BY_ID['ld-7'];

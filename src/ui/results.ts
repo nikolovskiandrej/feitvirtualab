@@ -48,12 +48,30 @@ export function pinI(res: AnalysisResult | null, part: string, pin: string, t: n
   return null;
 }
 
+/** current from which an LED is seen lit, and the smallest average that a flashing one needs (2 % of it is a glitch) */
+const I_LIT = 0.5e-3;
+const I_GLITCH = 0.02e-3;
+
+/**
+ * Magnitude of the current through a light-emitting part, or 0 when it is seen dark. In the average of a fast signal
+ * (multiplexed LEDs) the eye sees flashes that are themselves bright enough: the part is lit, dimmed by their average.
+ */
+function glowCurrent(res: AnalysisResult | null, part: string, pin: string, t: number | null, sign: 1 | 0): number | null {
+  const mag = (x: number) => (sign ? x : Math.abs(x));
+  const avg = pinI(res, part, pin, t);
+  if (avg === null) return null;
+  const i = mag(avg);
+  if (i > I_LIT) return i;
+  if (t !== null || res?.kind !== 'tran' || i < I_GLITCH) return 0;
+  const y = res.i[part][pin];
+  for (let k = y.length - 1; k >= 0 && res.time[k] >= res.t0; k--) if (mag(y[k]) > I_LIT) return i;
+  return 0;
+}
+
 /** LED brightness 0…1 (anode current relative to 10 mA); null when unknown */
 export function ledLevel(res: AnalysisResult | null, part: string, t: number | null = null, pin = 'A'): number | null {
-  const i = pinI(res, part, pin, t);
-  if (i === null) return null;
-  if (i <= 0.5e-3) return 0;
-  return Math.min(1, 0.25 + i / 13e-3);
+  const i = glowCurrent(res, part, pin, t, 1);
+  return i === null || i === 0 ? i : Math.min(1, 0.25 + i / 13e-3);
 }
 
 const SEG_PINS: Record<string, string> = { a: '7', b: '6', c: '4', d: '2', e: '1', f: '9', g: '10', dp: '5' };
@@ -62,8 +80,7 @@ const SEG_PINS: Record<string, string> = { a: '7', b: '6', c: '4', d: '2', e: '1
 export function segmentsLit(res: AnalysisResult | null, part: string, t: number | null = null): Set<string> {
   const lit = new Set<string>();
   for (const [s, pin] of Object.entries(SEG_PINS)) {
-    const i = pinI(res, part, pin, t);
-    if (i !== null && Math.abs(i) > 0.5e-3) lit.add(s);
+    if (glowCurrent(res, part, pin, t, 0)) lit.add(s);
   }
   return lit;
 }
