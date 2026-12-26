@@ -100,11 +100,25 @@ function chanData(res: AnalysisResult | null, c: Chan): { t: Float64Array; y: Fl
   return { t: res.time, y };
 }
 
+/** what the channel shows and triggers on: the signal after its input coupling */
+function coupled(c: Chan, d: { t: Float64Array; y: Float64Array }, t0: number): Float64Array {
+  if (c.cpl === 'GND') return new Float64Array(d.y.length);
+  if (c.cpl === 'AC') {
+    const m = mean(d.t, d.y, t0, d.t[d.t.length - 1]);
+    return d.y.map((v) => v - m);
+  }
+  return d.y;
+}
+
 function ScopeScreen({ res, chans, tdiv, mode, trig, tlevel, slope, locale }: { res: AnalysisResult | null; chans: Chan[]; tdiv: number; mode: 'yt' | 'xy'; trig: 1 | 2; tlevel: number; slope: 'rise' | 'fall'; locale: Locale }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const W = 400;
   const H = 320;
-  const data = chans.map((c) => chanData(res, c));
+  const from = res?.kind === 'tran' ? res.t0 : 0; // the observed part (the settling time before it is not a reading)
+  const data = chans.map((c) => {
+    const d = chanData(res, c);
+    return d ? { t: d.t, y: coupled(c, d, from) } : null;
+  });
   // display window: triggered sweep within the simulated data
   let tStart = 0;
   let triggered: 'yes' | 'no' | 'dc' = 'dc';
@@ -154,20 +168,12 @@ function ScopeScreen({ res, chans, tdiv, mode, trig, tlevel, slope, locale }: { 
     g.lineTo(W, H / 2 + 0.5);
     g.stroke();
     const yOf = (c: Chan, v: number) => H / 2 - (v / c.vdiv + c.pos) * (H / 8);
-    const prep = (c: Chan, d: { t: Float64Array; y: Float64Array }) => {
-      if (c.cpl === 'GND') return new Float64Array(d.y.length);
-      if (c.cpl === 'AC') {
-        const m = mean(d.t, d.y, d.t[0], d.t[d.t.length - 1]);
-        return d.y.map((v) => v - m);
-      }
-      return d.y;
-    };
     if (mode === 'xy') {
       const a = data[0];
       const b = data[1];
       if (a && b && res?.kind === 'tran') {
-        const ya = prep(chans[0], a);
-        const yb = prep(chans[1], b);
+        const ya = a.y;
+        const yb = b.y;
         g.strokeStyle = '#ffd54f';
         g.lineWidth = 1.5;
         g.beginPath();
@@ -186,7 +192,7 @@ function ScopeScreen({ res, chans, tdiv, mode, trig, tlevel, slope, locale }: { 
       chans.forEach((c, k) => {
         const d = data[k];
         if (!c.on || !d) return;
-        const y = prep(c, d);
+        const y = d.y;
         g.strokeStyle = c.color;
         g.lineWidth = 1.6;
         g.beginPath();
@@ -219,11 +225,13 @@ function ScopeScreen({ res, chans, tdiv, mode, trig, tlevel, slope, locale }: { 
     if (!c.net) states.push(`${c.name}: ${c.note ?? (locale === 'mk' ? 'не е поврзан' : 'not connected')}`);
     else if (!d) states.push(`${c.name}: ${locale === 'mk' ? 'нема податоци (стартувај)' : 'no data (run)'}`);
     else {
-      const amp = Math.max(...Array.from(d.y).map(Math.abs));
-      if (c.cpl !== 'GND' && amp / c.vdiv > 4 + Math.abs(c.pos)) states.push(`${c.name}: ${locale === 'mk' ? 'надвор од екранот — зголемете V/div' : 'off screen — increase V/div'}`);
+      let amp = 0;
+      for (const v of d.y) amp = Math.max(amp, Math.abs(v));
+      if (amp / c.vdiv > 4 + Math.abs(c.pos)) states.push(`${c.name}: ${locale === 'mk' ? 'надвор од екранот — зголемете V/div' : 'off screen — increase V/div'}`);
     }
   }
   if (res?.kind === 'op') states.push(locale === 'mk' ? 'Нема променлив извор: прикажан е константен напон (валиден резултат).' : 'No time-varying source: a constant voltage is shown (a valid result).');
+  if (res?.kind === 'tran' && mode === 'yt' && res.time[res.time.length - 1] - from < 9.9 * tdiv) states.push(locale === 'mk' ? 'Временската скала е предолга за овој сигнал: прикажан е само дел. Намалете Време/div.' : 'The time base is too slow for this signal: only part of the screen is filled. Lower Time/div.');
   if (triggered === 'no') states.push(locale === 'mk' ? 'Нема окидање на избраното ниво — прикажано без синхронизација (Auto).' : 'No trigger at the selected level — shown untriggered (Auto).');
   return (
     <div className="scope-screen">
@@ -488,6 +496,13 @@ function UserLeds({ res }: { res: AnalysisResult | null }) {
   );
 }
 
+/** a digital input as read now; like the board's LEDs it follows the real-time replay of a slow circuit */
+function DioIn({ res, net, used }: { res: AnalysisResult | null; net: string | null; used: boolean }) {
+  const playT = useStore((s) => s.playT);
+  const v = used ? logicLevel(nodeV(res, net, playT)) : null;
+  return <span className={`bit ro${v === 1 ? ' on' : ''}`}>{used ? (v === null ? 'X' : v) : '–'}</span>;
+}
+
 function NiPanels() {
   const { bench, conv, res } = useBench();
   const locale = useStore((s) => s.locale) as Locale;
@@ -542,8 +557,6 @@ function NiPanels() {
           <tbody>
             {Array.from({ length: 8 }, (_, k) => {
               const dir = I.dio.dir[k];
-              const v = dir === 'in' ? logicLevel(nodeV(res, netOfSignal(bench, conv, `DIO${k}`))) : I.dio.out[k];
-              const used = signalUsed(bench, conv, `DIO${k}`);
               return (
                 <tr key={k}>
                   <th>DIO{k}</th>
@@ -558,7 +571,7 @@ function NiPanels() {
                         {I.dio.out[k]}
                       </button>
                     ) : (
-                      <span className={`bit ro${v === 1 ? ' on' : ''}`}>{used ? (v === null ? 'X' : v) : '–'}</span>
+                      <DioIn res={res} net={netOfSignal(bench, conv, `DIO${k}`)} used={signalUsed(bench, conv, `DIO${k}`)} />
                     )}
                   </td>
                 </tr>
@@ -612,6 +625,8 @@ function ClassicPanels() {
 
 export function BenchInstruments() {
   const bench = useStore((s) => s.project?.bench);
+  const id = useStore((s) => s.project?.id);
   if (!bench) return null;
-  return BOARDS[bench.board].builtIn ? <NiPanels /> : <ClassicPanels />;
+  // keyed by project: a stopped scope never keeps another project's trace
+  return BOARDS[bench.board].builtIn ? <NiPanels key={id} /> : <ClassicPanels key={id} />;
 }

@@ -96,7 +96,8 @@ export function setWireColor(bench: BenchDoc, id: string, color: string): BenchD
 
 /** move one end of a wire to another hole (the visual route is recomputed; electrical identity follows the hole) */
 export function moveWireEnd(bench: BenchDoc, id: string, end: 'a' | 'b', hole: string): BenchDoc | null {
-  if (!holeExists(bench, hole)) return null;
+  const wire = bench.wires.find((w) => w.id === id);
+  if (!wire || !holeExists(bench, hole) || wire[end === 'a' ? 'b' : 'a'] === hole) return null; // both ends in one hole is no wire
   return { ...bench, revision: bench.revision + 1, wires: bench.wires.map((w) => (w.id === id ? { ...w, [end]: hole } : w)) };
 }
 

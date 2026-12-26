@@ -37,10 +37,11 @@ function setPath(obj: any, path: string, value: unknown): void {
   const keys = path.split('.');
   let cur = obj;
   for (let i = 0; i < keys.length - 1; i++) {
-    if (cur[keys[i]] === undefined || cur[keys[i]] === null) throw new ActionError(`no setting ${path}`);
+    if (!Object.hasOwn(cur, keys[i]) || cur[keys[i]] === null || typeof cur[keys[i]] !== 'object') throw new ActionError(`no setting ${path}`);
     cur = cur[keys[i]];
   }
   const last = keys[keys.length - 1];
+  if (last === '__proto__') throw new ActionError(`no setting ${path}`);
   const prev = cur[last];
   if (typeof prev === 'number') cur[last] = Number(value);
   else if (typeof prev === 'boolean') cur[last] = value === true || value === 'true' || value === 1;

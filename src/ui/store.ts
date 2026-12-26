@@ -177,13 +177,21 @@ export interface State {
   loadReference(): Promise<void>;
 }
 
+/** an address part as text; a malformed one (`%` alone) is taken as it is instead of stopping the program */
+const decoded = (x: string): string => {
+  try {
+    return decodeURIComponent(x);
+  } catch {
+    return x;
+  }
+};
 /** the screen named by the address at start-up (see route.ts): shown from the first frame */
 const BOOT: { screen: Screen; draftId: string | null; routing: boolean } = (() => {
   const h = typeof location !== 'undefined' ? location.hash : '';
   const m = /^#\/(library|draft|tools|project|lab)(?:\/([^/]+))?/.exec(h);
   if (!m) return { screen: 'home', draftId: null, routing: false };
   if (m[1] === 'library') return { screen: 'library', draftId: null, routing: false };
-  if (m[1] === 'draft' && m[2]) return { screen: 'review', draftId: decodeURIComponent(m[2]), routing: false };
+  if (m[1] === 'draft' && m[2]) return { screen: 'review', draftId: decoded(m[2]), routing: false };
   if (m[1] === 'tools' && ['authoring', 'logic', 'uncertainty', 'intro'].includes(m[2] ?? '')) return { screen: m[2] as Screen, draftId: null, routing: false };
   if ((m[1] === 'project' || m[1] === 'lab') && m[2]) return { screen: 'home', draftId: null, routing: true };
   return { screen: 'home', draftId: null, routing: false };
@@ -223,8 +231,11 @@ function snapOf(p: Project, lesson?: LessonProgress): Snap {
   return { doc: p.doc, bench: p.bench, lesson };
 }
 
+/** the live bench shows at most this many periods of the fastest source (the scope screen is 400 px wide) */
+const LIVE_PERIODS = 50;
+
 /** the document to simulate for the current view */
-export function requestFor(p: Project, view: View, kind?: RunKind): { target: '2d' | 'bench'; kind: RunKind; doc: CircuitDoc; revision: number; window?: number } {
+export function requestFor(p: Project, view: View, kind?: RunKind): { target: '2d' | 'bench'; kind: RunKind; doc: CircuitDoc; revision: number; window?: number; maxPeriods?: number } {
   if (p.bench && view !== '2d') {
     const conv = benchToCircuit(p.bench);
     const tdiv = p.bench.instruments.scope.tdiv;
@@ -232,7 +243,7 @@ export function requestFor(p: Project, view: View, kind?: RunKind): { target: '2
     // views can replay it in real time: LEDs and displays change as on the real bench
     const fg = p.bench.instruments.fgen;
     const slow = fg.on && fg.freq > 0 && fg.freq <= 20 ? Math.min(12, 18 / fg.freq) : 0;
-    return { target: 'bench', kind: 'bench', doc: conv.doc, revision: p.bench.revision, window: Math.min(12, Math.max(1e-6, 10 * tdiv, slow)) };
+    return { target: 'bench', kind: 'bench', doc: conv.doc, revision: p.bench.revision, window: Math.min(12, Math.max(1e-6, 10 * tdiv, slow)), maxPeriods: LIVE_PERIODS };
   }
   const k = kind ?? (p.doc.analysis.kind === 'bench' ? suggestKind(p.doc) : p.doc.analysis.kind);
   return { target: '2d', kind: k, doc: p.doc, revision: p.doc.revision };
@@ -567,7 +578,7 @@ export const useStore = create<State>((set, get) => {
       set({ run: { ...s.run, status: 'running', target: r.target, kind: r.kind, startedAt } });
       // a long in-flight live run is replaced by the newer edit
       if (sim.busy && s.run.startedAt && startedAt - s.run.startedAt > 400) sim.cancel();
-      void sim.run({ kind: r.kind, doc: r.doc, window: r.window }, 30000).then((o) => {
+      void sim.run({ kind: r.kind, doc: r.doc, window: r.window, maxPeriods: r.maxPeriods }, 30000).then((o) => {
         if (token !== runToken) return; // cancelled, replaced or closed meanwhile: not the current run
         const cur = get();
         if (o.status === 'superseded') return;

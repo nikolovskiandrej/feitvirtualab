@@ -68,7 +68,9 @@ export function benchClick(hole: string | null): BenchMessage | null {
   }
   if (tool.kind === 'move-end') {
     if (!hole) return null;
-    st.editBench((b) => B.moveWireEnd(b, tool.wire, tool.end, hole));
+    const moved = B.moveWireEnd(bench, tool.wire, tool.end, hole);
+    if (!moved) return problem(failText('SAME_HOLE', undefined, locale));
+    st.editBench(() => moved);
     st.setBenchTool({ kind: 'select' });
     st.setBenchSel({ wire: tool.wire });
     return note(locale === 'mk' ? `Крајот на жицата е преместен на ${hole}` : `Wire end moved to ${hole}`);

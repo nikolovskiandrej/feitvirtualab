@@ -25,6 +25,9 @@ export interface AnalysisRequest {
   /** bench runs: settling time simulated before the window (default 3 periods of the slowest source, ≤ 1 s);
    *  longer for circuits with long time constants, e.g. a rectifier's filter capacitor */
   settle?: number;
+  /** live bench view: the window holds at most this many periods of the fastest source (but at least two of the slowest).
+   *  A scope time base far too slow for the signal would otherwise ask for hundreds of thousands of points. */
+  maxPeriods?: number;
 }
 
 export interface PartDeviceInfo extends DeviceInfo {
@@ -306,7 +309,8 @@ export function runAnalysis(req: AnalysisRequest): AnalysisResult {
       const ts = timeScale(b.circuit);
       if (!ts.varying) return opFrom(req, b, runOp(b.circuit), t0);
       const per = Number.isFinite(ts.fmin) && ts.fmin > 0 ? 1 / ts.fmin : NaN;
-      const win = req.window && req.window > 0 ? req.window : Number.isFinite(per) ? 5 * per : 10e-3;
+      let win = req.window && req.window > 0 ? req.window : Number.isFinite(per) ? 5 * per : 10e-3;
+      if (req.maxPeriods && ts.fmax > 0) win = Math.min(win, Math.max(req.maxPeriods / ts.fmax, Number.isFinite(per) ? 2 * per : 0));
       const pre = req.settle !== undefined && Number.isFinite(req.settle) && req.settle >= 0 ? Math.min(req.settle, 10) : Number.isFinite(per) ? Math.min(3 * per, 1) : 0;
       const stop = pre + win;
       const stepCap = Number.isFinite(ts.fmax) && ts.fmax > 0 ? 1 / ts.fmax / 100 : win / 400;
