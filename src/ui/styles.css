@@ -68,7 +68,39 @@
 
 /* work surfaces: the schematic and board canvases, plots and their read-outs keep the light drawing palette */
 .canvas-wrap,
-.plot,
+.plot {
+  --text: #1b2430;
+  --muted: #59616c;
+  --faint: #6b727c;
+  --panel: #fffefb;
+  --panel2: #f3f1ec;
+  --panel3: #ebe8e1;
+  --line: #d8d3c9;
+  --line2: #e8e4dc;
+  --line-strong: #aeb6c0;
+  --accent: #0b5cad;
+  --accent-hover: #094b8e;
+  --accent-press: #083f78;
+  --accent-ink: #ffffff;
+  --accent-fg: #0b5cad;
+  --accent-soft: #e2ecf6;
+  --ok: #17703a;
+  --ok-soft: #e4f4e8;
+  --bad: #b3261e;
+  --bad-soft: #fbe9e7;
+  --warn: #7f5300;
+  --warn-soft: #fff3d1;
+  --focus: #1a73e8;
+  --field: #ffffff;
+  --ok-line: #9dd0ad;
+  --bad-line: #e3b4ae;
+  --warn-line: #e6c46a;
+  --info-soft: #e8ebf8;
+  --info: #3c4f9a;
+  color-scheme: light;
+  color: var(--text);
+}
+
 * {
   box-sizing: border-box;
 }
