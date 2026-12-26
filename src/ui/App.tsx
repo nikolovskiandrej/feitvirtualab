@@ -420,6 +420,12 @@ function Workbench() {
   );
 }
 
+/** the text field being typed in (its value is applied when it loses the focus) */
+function typingField(): HTMLElement | null {
+  const el = document.activeElement;
+  return (el instanceof HTMLInputElement && !/^(checkbox|radio|button|file)$/.test(el.type)) || el instanceof HTMLTextAreaElement ? el : null;
+}
+
 export function App() {
   const screen = useStore((s) => s.screen);
   const project = useStore((s) => s.project);
@@ -444,15 +450,33 @@ export function App() {
         s.redo();
         e.preventDefault();
       } else if (ctrl && (e.key === 's' || e.key === 'S')) {
+        applyTyped();
         void s.saveNow();
         e.preventDefault();
       } else if (e.key === 'F5' || (ctrl && e.key === 'Enter')) {
+        applyTyped();
         s.runNow();
         e.preventDefault();
       }
     };
+    // saving and running use the value just typed, and leave the cursor where it was
+    const applyTyped = () => {
+      const f = typingField();
+      f?.blur();
+      f?.focus();
+    };
+    // A press anywhere else in the workbench first applies the typed value. Left to the browser, the field would lose
+    // the focus only after the canvas has selected another part, and the value would go to that part.
+    const onPress = (e: PointerEvent) => {
+      const f = typingField();
+      if (f && e.target !== f && f.closest('.workbench')) f.blur();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPress, true);
+    };
   }, []);
 
   // save before the page goes away

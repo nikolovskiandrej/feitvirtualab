@@ -412,7 +412,7 @@ function Inspector2D() {
         </h3>
         {def?.description ? <p className="muted small">{tr(def.description, locale)}</p> : null}
         {def?.params.map((pd) => (
-          <ParamEditor key={pd.key} def={pd} value={part.params[pd.key]} params={part.params} onChange={(v) => S().editDoc((d) => E.setParam(d, part.id, pd.key, v))} />
+          <ParamEditor key={`${part.id} ${pd.key}`} def={pd} value={part.params[pd.key]} params={part.params} onChange={(v) => S().editDoc((d) => E.setParam(d, part.id, pd.key, v))} />
         ))}
         <div className="btnrow">
           <button onClick={() => S().editDoc((d) => E.transformParts(d, [part.id], 'rotate'))}>{t('rotate')} (R)</button>
@@ -539,7 +539,7 @@ function InspectorBench() {
           {part.ref} <span>{def ? tr(def.title, locale) : part.type}</span>
         </h3>
         {def?.params.map((pd) => (
-          <ParamEditor key={pd.key} def={pd} value={part.params[pd.key]} params={part.params} onChange={(v) => S().editBench((b) => B.setBenchParam(b, part.id, pd.key, v))} />
+          <ParamEditor key={`${part.id} ${pd.key}`} def={pd} value={part.params[pd.key]} params={part.params} onChange={(v) => S().editBench((b) => B.setBenchParam(b, part.id, pd.key, v))} />
         ))}
         <h4>{locale === 'mk' ? 'Изводи → отвори' : 'Leads → holes'}</h4>
         <Values
