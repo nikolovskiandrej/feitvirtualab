@@ -4,7 +4,7 @@ import { CircuitDoc } from '../circuit/doc';
 import type { Built } from '../sim/build';
 import type { OpRes, TranRes, PhasorRes } from '../sim/run';
 import { Cx, cabs, cmul, cconj, csub } from '../core/complex';
-import { mean, rms, meanProduct } from '../measure/waveform';
+import { mean, meanProduct, periodic, rms } from '../measure/waveform';
 
 export type MeterStatus = 'ok' | 'OL' | 'open' | 'powered' | 'needs-tran' | 'error';
 
@@ -44,7 +44,26 @@ interface Access {
   basis: MeterReading['basis'];
 }
 
-function access(res: AnyRes, pn: Record<string, Record<string, string>>): Access {
+/** The part of a transient run a meter averages over: whole periods, ending with the run. A meter integrates much longer
+ *  than a scope screen lasts, so its reading must not depend on the time base. The slowest source gives the period;
+ *  a signal slower than that (a counter's output) or without a source (an oscillator) gives its own. A screen shorter
+ *  than one period takes the missing part from the settling time before it. */
+function wholePeriods(t: Float64Array, y: Float64Array | null, t0: number, period?: number): [number, number] {
+  const t1 = t[t.length - 1];
+  if (y) {
+    let a = 0;
+    while (a < t.length - 1 && t[a] < t0) a++;
+    const own = periodic(t.subarray(a), y.subarray(a));
+    if (own && (!period || own.period > 1.5 * period)) return [own.t0, own.t1];
+  }
+  if (period) {
+    const from = t1 - Math.max(1, Math.floor((t1 - t0) / period + 1e-6)) * period;
+    if (from >= -1e-9 * period) return [Math.max(0, from), t1];
+  }
+  return [t0, t1];
+}
+
+function access(res: AnyRes, pn: Record<string, Record<string, string>>, period?: number): Access {
   if (res.kind === 'op') {
     const v = (n: string) => res.v[n] ?? 0;
     return {
@@ -69,15 +88,17 @@ function access(res: AnyRes, pn: Record<string, Record<string, string>>): Access
       for (let k = 0; k < out.length; k++) out[k] = va[k] - vb[k];
       return out;
     };
+    const dcOf = (y: Float64Array) => mean(t, y, ...wholePeriods(t, y, t0, period));
     const acOf = (y: Float64Array) => {
-      const m = mean(t, y, t0, t1);
-      const r = rms(t, y, t0, t1);
+      const w = wholePeriods(t, y, t0, period);
+      const m = mean(t, y, ...w);
+      const r = rms(t, y, ...w);
       return Math.sqrt(Math.max(0, r * r - m * m));
     };
     return {
       dcV: (a, b) => {
         const d = diff(a, b);
-        return d ? mean(t, d, t0, t1) : null;
+        return d ? dcOf(d) : null;
       },
       acV: (a, b) => {
         const d = diff(a, b);
@@ -85,7 +106,7 @@ function access(res: AnyRes, pn: Record<string, Record<string, string>>): Access
       },
       dcI: (p, pin) => {
         const y = res.i[p]?.[pin];
-        return y ? mean(t, y, t0, t1) : null;
+        return y ? dcOf(y) : null;
       },
       acI: (p, pin) => {
         const y = res.i[p]?.[pin];
@@ -94,7 +115,7 @@ function access(res: AnyRes, pn: Record<string, Record<string, string>>): Access
       power: (p, vp, vm, ip) => {
         const d = diff(vp, vm);
         const y = res.i[p]?.[ip];
-        return d && y ? meanProduct(t, d, y, t0, t1) : null;
+        return d && y ? meanProduct(t, d, y, ...wholePeriods(t, d, t0, period)) : null;
       },
       maxAbsV: (a, b) => {
         const d = diff(a, b);
@@ -127,11 +148,12 @@ function access(res: AnyRes, pn: Record<string, Record<string, string>>): Access
   };
 }
 
-export function meterReadings(doc: CircuitDoc, b: Built, res: AnyRes, probe: Probe): Record<string, MeterReading> {
+/** @param period period of the slowest source of a transient run (s), if it has one */
+export function meterReadings(doc: CircuitDoc, b: Built, res: AnyRes, probe: Probe, period?: number): Record<string, MeterReading> {
   const out: Record<string, MeterReading> = {};
   if (!res.ok) return out;
   const pn = b.netlist.pinNet;
-  const acc = access(res, pn);
+  const acc = access(res, pn, period);
   for (const part of doc.parts) {
     // a lead counts as connected only if its net reaches ground or another part
     const n: Record<string, string> = {};

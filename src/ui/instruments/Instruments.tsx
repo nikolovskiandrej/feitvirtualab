@@ -9,7 +9,7 @@ import { benchToCircuit, BenchConversion, BenchDoc } from '../../bench/benchdoc'
 import { BOARDS } from '../../bench/boards';
 import type { AnalysisResult, TranRes } from '../../sim/run';
 import { formatEng, formatEngExact, parseEng } from '../../core/units';
-import { crossings, mean, periodic, rms, vpp } from '../../measure/waveform';
+import { crossings, vpp, waveStats } from '../../measure/waveform';
 import { ledLevel, logicLevel, nodeV } from '../results';
 import { lessonTargetsBench } from '../lessons/targets';
 import { Rich } from '../Rich';
@@ -104,7 +104,9 @@ function chanData(res: AnalysisResult | null, c: Chan): { t: Float64Array; y: Fl
 function coupled(c: Chan, d: { t: Float64Array; y: Float64Array }, t0: number): Float64Array {
   if (c.cpl === 'GND') return new Float64Array(d.y.length);
   if (c.cpl === 'AC') {
-    const m = mean(d.t, d.y, t0, d.t[d.t.length - 1]);
+    let a = 0;
+    while (a < d.t.length - 1 && d.t[a] < t0) a++;
+    const m = waveStats(d.t.subarray(a), d.y.subarray(a)).avg;
     return d.y.map((v) => v - m);
   }
   return d.y;
@@ -287,8 +289,8 @@ function Scope({ classic }: { classic: boolean }) {
     const tt = d.t.subarray(a);
     const yy = d.y.subarray(a);
     if (yy.length < 2) return { vpp: 0, rms: Math.abs(d.y[0]), avg: d.y[0], f: null as number | null };
-    const p = periodic(tt, yy);
-    return { vpp: vpp(yy), rms: rms(tt, yy, tt[0], tt[tt.length - 1]), avg: mean(tt, yy, tt[0], tt[tt.length - 1]), f: p?.freq ?? null };
+    const s = waveStats(tt, yy);
+    return { vpp: s.vpp, rms: s.rms, avg: s.avg, f: s.freq };
   });
   const autoscale = () => {
     const f = bench.instruments.fgen.on ? bench.instruments.fgen.freq : (meas.find((m) => m?.f)?.f ?? null);

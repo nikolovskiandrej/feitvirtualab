@@ -222,7 +222,8 @@ function tranFrom(req: AnalysisRequest, b: Built, r: TranResult, t0: number, tOb
     t0: tObs,
     meters: {},
   };
-  res.meters = meterReadings(req.doc, b, res, () => ohmProbe(req.doc));
+  const { fmin } = timeScale(b.circuit);
+  res.meters = meterReadings(req.doc, b, res, () => ohmProbe(req.doc), Number.isFinite(fmin) && fmin > 0 ? 1 / fmin : undefined);
   return res;
 }
 

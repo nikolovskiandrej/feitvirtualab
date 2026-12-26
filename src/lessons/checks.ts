@@ -10,7 +10,7 @@ import { CHIP_BY_ID, CD4511_FONT } from '../catalog/chips';
 import type { AnalysisResult, OpRes, RunKind, TranRes } from '../sim/run';
 import { compareCircuits, Side, sideFromDoc } from '../circuit/compare';
 import { parse as parseBool, evaluate as evalBool, equivalent as boolEquivalent } from '../logic/boolexpr';
-import { fundamental, periodic, riseTime, rms as rmsOf, mean as meanOf, vmax, vmin, window as winOf } from '../measure/waveform';
+import { fundamental, periodic, riseTime, mean as meanOf, vmax, vmin, waveStats, window as winOf } from '../measure/waveform';
 import { Attempt, attemptFrom2d, attemptFromBench, resolvePin, slotCount } from './attempt';
 import type { Check, Control, Endpoint, Exercise, Expect, MeasureTable, ParamCond, Question, Read, RoleSpec, Target } from './schema';
 import type { BenchDoc } from '../bench/benchdoc';
@@ -715,8 +715,8 @@ function evalMeasure(c: Extract<Check, { kind: 'measure' }>, b: Binding, ctx: Ch
       if (c.q === 'Vpp') x = vmax(w.y) - vmin(w.y);
       else if (c.q === 'Vmax') x = vmax(w.y);
       else if (c.q === 'Vmin') x = vmin(w.y);
-      else if (c.q === 'Vavg') x = meanOf(w.t, w.y);
-      else if (c.q === 'Vrms') x = rmsOf(w.t, w.y);
+      else if (c.q === 'Vavg') x = waveStats(w.t, w.y).avg;
+      else if (c.q === 'Vrms') x = waveStats(w.t, w.y).rms;
       else if (c.q === 'freq') {
         unit = 'Hz';
         x = periodic(w.t, w.y)?.freq ?? null;

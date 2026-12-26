@@ -6,7 +6,8 @@ import { buildNetlist } from '../circuit/netlist';
 import type { CircuitDoc } from '../circuit/doc';
 import { formatEng } from '../core/units';
 import { cabs, cargDeg, cdiv, Cx } from '../core/complex';
-import { vpp, vmax, vmin, mean, rms, periodic } from '../measure/waveform';
+import { waveStats } from '../measure/waveform';
+import { cutoffs } from '../measure/bode';
 import { useStore, isStale, openDiagnosis } from './store';
 import { t, tr } from '../i18n/i18n';
 import type { Locale } from '../i18n/i18n';
@@ -65,17 +66,7 @@ function BodePlots({ doc, res }: { doc: CircuitDoc; res: AcRes }) {
     ph[i] = p;
     prev = p;
   }
-  // −3 dB point relative to the first frequency
-  const ref = mag[0];
-  let f3: number | null = null;
-  for (let i = 1; i < n; i++)
-    if ((mag[i - 1] - ref + 3.0103) * (mag[i] - ref + 3.0103) <= 0) {
-      const a = mag[i - 1] - ref + 3.0103;
-      const b = mag[i] - ref + 3.0103;
-      const k = a / (a - b);
-      f3 = Math.pow(10, Math.log10(res.freq[i - 1]) + k * (Math.log10(res.freq[i]) - Math.log10(res.freq[i - 1])));
-      break;
-    }
+  const f3 = cutoffs(res.freq, mag);
   const label = `${out}${inp ? ` / ${inp}` : ''}`;
   return (
     <div className="bode">
@@ -83,10 +74,10 @@ function BodePlots({ doc, res }: { doc: CircuitDoc; res: AcRes }) {
       <Plot title={`φ ${label} [°]`} series={[{ id: 'ph', label: `φ (${label})`, x: res.freq, y: ph, color: '#d81b60', unit: '°' }]} xUnit="Hz" yUnit="°" logX height={150} cursor={cursor} onCursor={setCursor} />
       <p className="muted small bode-note">
         <Rich text={locale === 'mk' ? 'Конвенција: H = V(излез)/V(влез), фаза во степени (позитивна = предничи).' : 'Convention: H = V(out)/V(in), phase in degrees (positive = leads).'} />
-        {f3 ? (
+        {f3.length ? (
           <span data-testid="bode-f3">
             {' '}
-            <Rich text={`f(−3 dB) ≈ ${formatEng(f3, 'Hz', 4)}`} />
+            <Rich text={`f(−3 dB) ≈ ${f3.map((f) => formatEng(f, 'Hz', 4)).join('; ')}`} />
           </span>
         ) : null}
       </p>
@@ -405,16 +396,6 @@ function PlotsTab() {
   return <OpTable res={res} />;
 }
 
-function waveStats(t0: number, t1: number, t: Float64Array, y: Float64Array) {
-  const n = t.length;
-  let a = 0;
-  while (a < n && t[a] < t0) a++;
-  const tt = t.subarray(a);
-  const yy = y.subarray(a);
-  const p = periodic(tt, yy);
-  return { vpp: vpp(yy), vmax: vmax(yy), vmin: vmin(yy), avg: mean(tt, yy, tt[0], t1), rms: rms(tt, yy, tt[0], t1), freq: p?.freq ?? null, duty: p ? p.duty : null };
-}
-
 function MeasTab() {
   const project = useStore((s) => s.project)!;
   const run = useStore((s) => s.run);
@@ -430,8 +411,10 @@ function MeasTab() {
     rows.push([`${ref} (${m.mode})`, m.value !== null ? formatEng(m.value, m.unit, 5) : m.status, locale === 'mk' ? 'читање на инструмент' : 'instrument reading']);
   }
   if (res.kind === 'tran' && doc) {
+    let a = 0;
+    while (a < res.time.length - 1 && res.time[a] < res.t0) a++;
     for (const s of probeSeries(doc, res, res.time)) {
-      const st = waveStats(res.t0, res.time[res.time.length - 1], res.time, s.y as Float64Array);
+      const st = waveStats(res.time.subarray(a), (s.y as Float64Array).subarray(a));
       rows.push([s.label, `Vpp ${formatEng(st.vpp, 'V', 4)} · max ${formatEng(st.vmax, 'V', 4)} · min ${formatEng(st.vmin, 'V', 4)} · avg ${formatEng(st.avg, 'V', 4)} · RMS ${formatEng(st.rms, 'V', 4)}${st.freq ? ` · f ${formatEng(st.freq, 'Hz', 4)}` : ''}${st.duty !== null && Number.isFinite(st.duty) ? ` · D ${(st.duty * 100).toFixed(1)} %` : ''}`, locale === 'mk' ? 'пресметано од симулацијата' : 'computed from the simulation']);
     }
   }
@@ -526,13 +509,14 @@ function DiagTab() {
   const findings = useFindings();
   const sorted = [...findings].sort((a, b) => b.priority - a.priority);
   const [all, setAll] = useState(false);
+  const locale = useStore((s) => s.locale);
   const shown = all ? sorted : sorted.slice(0, 3);
   return (
     <div className="pad diag">
       {sorted.length === 0 ? <p className="muted">{t('noFindings')}</p> : shown.map((f, i) => <FindingCard key={i} f={f} />)}
       {sorted.length > 3 ? (
         <button className="mini" onClick={() => setAll(!all)}>
-          {all ? '−' : `+${sorted.length - 3}`}
+          {all ? (locale === 'mk' ? 'Прикажи помалку' : 'Show fewer') : locale === 'mk' ? `Прикажи уште ${sorted.length - 3}` : `Show ${sorted.length - 3} more`}
         </button>
       ) : null}
     </div>

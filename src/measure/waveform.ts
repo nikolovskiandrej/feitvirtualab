@@ -170,6 +170,25 @@ export function periodic(t: Arr, y: Arr, level?: number, hystFrac = 0.1): Period
   return { period, freq: 1 / period, duty, cycles, t0: rises[0], t1: rises[rises.length - 1] };
 }
 
+export interface WaveStats {
+  vpp: number;
+  vmax: number;
+  vmin: number;
+  avg: number;
+  rms: number;
+  freq: number | null;
+  duty: number | null;
+}
+
+/** what a scope reads from a trace. Mean and RMS of a periodic signal are taken over its whole periods: over a window
+ *  that cuts the last one a pure sine would show a DC value (2.5 periods of 1 V: 0.13 V). */
+export function waveStats(t: Arr, y: Arr): WaveStats {
+  const p = periodic(t, y);
+  const t0 = p ? p.t0 : t[0];
+  const t1 = p ? p.t1 : t[t.length - 1];
+  return { vpp: vpp(y), vmax: vmax(y), vmin: vmin(y), avg: mean(t, y, t0, t1), rms: rms(t, y, t0, t1), freq: p?.freq ?? null, duty: p ? p.duty : null };
+}
+
 /** 10–90 % rise time of the first rising edge after tFrom */
 export function riseTime(t: Arr, y: Arr, low: number, high: number, tFrom = t[0]): number | null {
   const l10 = low + 0.1 * (high - low);
