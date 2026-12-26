@@ -777,9 +777,18 @@ Sign-in, dashboard, library, guide, settings dialog. NI ELVIS, boards, 3D models
 Unused symbols, styles and `jsdom` removed; a DC sweep computes up to 2001 points, as its form accepts. Secret scan of the whole git
 history: placeholders, test fixtures and the dummy hash only.
 
+### H. Final comparison and walkthrough — done (`f1d1510`, `ea7709e`, `877fa29`, `1f53fbc`)
+- All 14 sheets compared by text with the lessons (figures not compared one by one): LD-1 task 2 and LD-5 task 3 worded clearly.
+- The style cleanup of G had removed the light palette of `.canvas-wrap, .plot` with the dead `.light-surface`; J16 caught it, restored.
+- False alarms: the check before the solve asked each device whether it conducts *now*; `possibleDcEdges`/`canBeReferenced` ask whether
+  it *can*. A current source into a diode was refused, LD-7 had 32 findings. `SIGNALS_JOINED` counts only signals that drive;
+  `LEAD_ALONE` skips unused outputs and `optional` pins. `false-alarms.test.ts`: 20 of 30 fail on the old code.
+- The 15 steps of the brief walked through in the private mode with a throw-away account: no console error, no outside request.
+
 ### Known, left as is
 - FGEN of the NI ELVIS accepts up to 20 Vpp: no supplied source states the limit. Initial conditions (`ic`) of parts are not used on
   the bench. `dist/` contains source maps (served only after sign-in). Without KV the sign-in limit is per function instance.
+- A reopened 2D project waits for „Симулирај“ (automatic runs follow edits only); a reload opens the dashboard. Same as before the audit.
 
 ### NEXT
 1. Read `docs/RELEASE-REPORT.mk.md` („Ревизија 0.4.1“) and decide on publishing: merging `audit/0.4.1` into `main` and pushing deploys.
