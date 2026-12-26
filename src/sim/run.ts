@@ -7,7 +7,7 @@ import { runPhasor } from './phasor';
 import { Cx } from '../core/complex';
 import { DigitalSim, PS } from '../logic/digisim';
 import { L } from '../logic/values';
-import { CurrentSource, VoltageSource } from './devices/basic';
+import { Capacitor, CurrentSource, Inductor, VoltageSource } from './devices/basic';
 import { Timer555 } from './devices/mixed';
 import { parseEng } from '../core/units';
 import { meterReadings, MeterReading } from '../instruments/readings';
@@ -65,6 +65,8 @@ export interface TranRes extends ResultBase {
   i: Record<string, Record<string, Float64Array>>;
   /** part id → state label per sample (first device of the part with a state) */
   states: Record<string, string[]>;
+  /** device state at the end of the run (supply and input flags for the diagnosis) */
+  parts?: Record<string, PartDeviceInfo[]>;
   truncated: boolean;
   steps: { accepted: number; rejected: number; newtonFailures: number };
   /** start of the observation window (bench runs discard the settling pre-roll from measurements) */
@@ -170,7 +172,7 @@ function opFrom(req: AnalysisRequest, b: Built, r: OpResult, t0: number): OpRes 
     power[pid] = p;
   }
   b.circuit.computeAnchors(null);
-  const floating = b.circuit.nodeNames.filter((_, k) => !b.circuit.isAnchored(k) && !b.circuit.nodeNames[k].includes('#'));
+  const floating = b.circuit.nodeNames.filter((_, k) => !b.circuit.isReferenced(k) && !b.circuit.nodeNames[k].includes('#'));
   const res: OpRes = {
     ...base(req, b, t0),
     kind: 'op',
@@ -211,6 +213,7 @@ function tranFrom(req: AnalysisRequest, b: Built, r: TranResult, t0: number, tOb
     v: r.nodeVoltages,
     i,
     states,
+    parts: r.info ? partsInfo(b, r.info) : undefined,
     truncated: r.truncated,
     steps: r.steps,
     t0: tObs,
@@ -311,7 +314,9 @@ export function runAnalysis(req: AnalysisRequest): AnalysisResult {
       return tranFrom(req, b, r, t0, pre);
     }
     case 'tran': {
-      const r = runTran(b.circuit, { tstop: s.tran.tstop, tstep: s.tran.tstep, maxStep: s.tran.maxStep, uic: s.tran.uic });
+      // an initial voltage or current entered on a part is used without any further setting
+      const uic = s.tran.uic || b.circuit.devices.some((d) => (d instanceof Capacitor || d instanceof Inductor) && d.ic !== undefined);
+      const r = runTran(b.circuit, { tstop: s.tran.tstop, tstep: s.tran.tstep, maxStep: s.tran.maxStep, uic });
       // measurements start after `settle` (e.g. skip the power-up transient), never past 90 % of the run
       const from = req.settle !== undefined && Number.isFinite(req.settle) && req.settle > 0 ? Math.min(req.settle, 0.9 * s.tran.tstop) : 0;
       return tranFrom(req, b, r, t0, from);

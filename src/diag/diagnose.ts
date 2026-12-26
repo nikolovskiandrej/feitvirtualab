@@ -5,6 +5,8 @@
 import { CircuitDoc, PartInst } from '../circuit/doc';
 import { getComponent } from '../catalog/components';
 import { CHIP_BY_ID } from '../catalog/chips';
+import { FAMILIES, FamilyId } from '../catalog/families';
+import { DIODE_MODELS } from '../catalog/models';
 import type { AnalysisResult, OpRes, TranRes } from '../sim/run';
 import type { BuildIssue } from '../sim/build';
 import type { BenchConversion, BenchDoc } from '../bench/benchdoc';
@@ -35,6 +37,15 @@ export interface DiagInput {
   issues?: BuildIssue[];
   stale?: boolean;
   bench?: { doc: BenchDoc; conv: BenchConversion };
+}
+
+/** above this no laboratory supply keeps its voltage (A) */
+const SUPPLY_SHORT_A = 5;
+
+/** the current limit of an LED model (A) */
+function ledImax(model: unknown): number | undefined {
+  const e = DIODE_MODELS.find((m) => m.id === model);
+  return e && e.params.kind === 'shockley' ? e.params.m.ledImax : undefined;
 }
 
 const T = (mk: string, en: string): Tr => ({ mk, en });
@@ -314,7 +325,15 @@ export function diagnose(input: DiagInput): Finding[] {
   // ── result-based rules ──
   if (result && result.ok && (result.kind === 'op' || result.kind === 'tran')) {
     const r = result as OpRes | TranRes;
-    const infoOf = (pid: string) => (r.kind === 'op' ? r.parts[pid] : undefined);
+    const infoOf = (pid: string) => r.parts?.[pid];
+    /** the largest current into a part pin (over the observed window of a time-domain result) */
+    const iMax = (pid: string, pin: string): number => {
+      if (r.kind === 'op') return r.i[pid]?.[pin] ?? 0;
+      const a = r.i[pid]?.[pin];
+      let m = 0;
+      if (a) for (let k = 0; k < a.length; k++) if (r.time[k] >= r.t0 && Math.abs(a[k]) > Math.abs(m)) m = a[k];
+      return m;
+    };
     const vAt = (net: string | undefined): number | null => {
       if (!net) return null;
       if (r.kind === 'op') return r.v[net] ?? null;
@@ -329,11 +348,35 @@ export function diagnose(input: DiagInput): Finding[] {
       const chip = part.type.startsWith('ic.') ? CHIP_BY_ID[part.type.slice(3)] : undefined;
       const inf = infoOf(part.id)?.[0];
       if (chip && inf) {
-        const flags = inf.flags ?? [];
+        // levels and currents that only exist for an instant (an edge at the end of the run) are not findings
+        const flags = (inf.flags ?? []).filter((f) => r.kind === 'op' || !/^(FORBIDDEN_ZONE|OUTPUT_OVERLOAD)/.test(f));
         const pn = r.pinNet[part.id] ?? {};
         const vcc = chip.pins.find((p) => p.role === 'vcc');
         const gnd = chip.pins.find((p) => p.role === 'gnd');
-        if (flags.includes('NO_POWER') || flags.includes('LOW_SUPPLY') || flags.includes('REVERSE_SUPPLY')) {
+        const supply = [vcc && { part: part.id, pin: String(vcc.num) }, gnd && { part: part.id, pin: String(gnd.num) }].filter(Boolean) as Finding['pins'];
+        const vs = inf.values?.vcc ?? 0;
+        if (flags.includes('LOW_SUPPLY') || flags.includes('OVERVOLTAGE')) {
+          const low = flags.includes('LOW_SUPPLY');
+          const fam = FAMILIES[String(part.params.family ?? chip.family) as FamilyId] ?? FAMILIES[chip.family];
+          const lim = low ? fam.vccMinSpec : fam.vccAbsMax;
+          add({
+            code: low ? 'IC_LOW_SUPPLY' : 'IC_OVERVOLTAGE',
+            severity: low ? 'warning' : 'error',
+            certainty: 'computed',
+            parts: [part.id],
+            pins: supply,
+            measurements: [{ label: `U_${vcc?.name ?? 'CC'}(${part.ref})`, value: vs, unit: 'V' }],
+            what: low
+              ? T(`Напојувањето на ${part.ref} (${chip.id}) е прениско: ${V(vs)}, а најмалото дозволено е ${V(lim)}.`, `The supply of ${part.ref} (${chip.id}) is too low: ${V(vs)}; the minimum is ${V(lim)}.`)
+              : T(`Напојувањето на ${part.ref} (${chip.id}) е превисоко: ${V(vs)}, а најголемото дозволено е ${V(lim)}.`, `The supply of ${part.ref} (${chip.id}) is too high: ${V(vs)}; the absolute maximum is ${V(lim)}.`),
+            why: low
+              ? T('Колото може да работи, но нивоата и времињата од каталогот не се гарантирани.', 'The IC may work, but the data-sheet levels and timing are not guaranteed.')
+              : T('Вистинско интегрирано коло би се оштетило. Симулацијата не го прикажува оштетувањето.', 'A real IC would be damaged. The simulation does not show the damage.'),
+            next: T(`Поврзете го ${vcc?.name ?? 'VCC'} на напонот пропишан за колото (за 74LS и 74HC: +5 V).`, `Connect ${vcc?.name ?? 'VCC'} to the voltage specified for the IC (74LS and 74HC: +5 V).`),
+            priority: low ? 72 : 94,
+          });
+        }
+        if (flags.includes('NO_POWER') || flags.includes('REVERSE_SUPPLY')) {
           unpowered.add(part.id);
           const vv = vAt(vcc && pn[String(vcc.num)]);
           const vg = vAt(gnd && pn[String(gnd.num)]);
@@ -347,7 +390,7 @@ export function diagnose(input: DiagInput): Finding[] {
             severity: 'error',
             certainty: 'certain',
             parts: [part.id],
-            pins: [vcc && { part: part.id, pin: String(vcc.num) }, gnd && { part: part.id, pin: String(gnd.num) }].filter(Boolean) as Finding['pins'],
+            pins: supply,
             nets: [vccNet, gndNet].filter(Boolean) as string[],
             measurements: [
               ...(vv !== null ? [{ label: `${part.ref}.${vcc?.num} (${vcc?.name})`, value: vv, unit: 'V' }] : []),
@@ -433,7 +476,44 @@ export function diagnose(input: DiagInput): Finding[] {
           }
         }
       }
+      // a bench or variable supply that delivers more than any laboratory supply can: practically a short circuit
+      if (part.type === 'vps' || (part.type === 'rail' && internal(part.id))) {
+        const pins = part.type === 'vps' ? ['+', '-'] : ['V'];
+        for (const pin of pins) {
+          const i = Math.abs(iMax(part.id, pin));
+          if (!(i > SUPPLY_SHORT_A)) continue;
+          add({
+            code: 'SUPPLY_SHORTED',
+            severity: 'error',
+            certainty: 'computed',
+            parts: [part.id],
+            pins: [{ part: part.id, pin }],
+            nets: [r.pinNet[part.id]?.[pin]].filter(Boolean) as string[],
+            measurements: [{ label: `I(${part.ref}${part.type === 'vps' ? ` ${pin}` : ''})`, value: i, unit: 'A' }],
+            what: T(`Напојувањето ${part.ref} е практично кусо врзано: симулираната струја е ${A(i)}.`, `Supply ${part.ref} is practically short-circuited: the simulated current is ${A(i)}.`),
+            why: T('Меѓу изводот за напојување и масата нема доволна отпорност. Вистинското напојување би ја ограничило струјата и напонот би паднал.', 'There is not enough resistance between the supply and ground. A real supply would limit the current and its voltage would collapse.'),
+            next: T('Најдете ја жицата или компонентата што ги спојува напојувањето и масата и отстранете ја.', 'Find the wire or part that joins the supply and ground, and remove it.'),
+            priority: 95,
+          });
+        }
+      }
       // LEDs
+      if (part.type === 'led') {
+        const max = ledImax(part.params.model);
+        const i = iMax(part.id, 'A');
+        if (max && i > max)
+          add({
+            code: 'LED_OVERCURRENT',
+            severity: 'warning',
+            certainty: 'computed',
+            parts: [part.id],
+            measurements: [{ label: `I(${part.ref})`, value: i, unit: 'A' }],
+            what: T(`Струјата низ ${part.ref} е ${A(i)}, над дозволените ${A(max)}.`, `The current through ${part.ref} is ${A(i)}, above the allowed ${A(max)}.`),
+            why: T('LED нема сопствено ограничување на струјата; вистинска диода би прегорела.', 'An LED does not limit its own current; a real one would burn out.'),
+            next: T('Додадете отпорник во серија (на пр. 220–330 Ω за 5 V) или зголемете го постојниот.', 'Add a series resistor (e.g. 220–330 Ω at 5 V) or increase the existing one.'),
+            priority: 62,
+          });
+      }
       if (part.type === 'led' && !internal(part.id)) {
         const inf = infoOf(part.id)?.[0];
         const iA = r.kind === 'op' ? r.i[part.id]?.A : undefined;

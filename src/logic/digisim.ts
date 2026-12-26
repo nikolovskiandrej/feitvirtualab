@@ -174,7 +174,7 @@ export class DigitalSim {
     for (const p of doc.parts) {
       if (p.type !== 'rail') continue;
       const ni = netId(this.netlist.pinNet[p.id]?.V);
-      const v = Number.parseFloat(String(p.params.V));
+      const v = parseEng(String(p.params.V), 'V').value; // unreadable text: NaN → X
       const val: L = v >= 2 ? 1 : v <= 0.8 ? 0 : LX;
       if (ni >= 0) {
         this.nets[ni].drivers.push({ value: val, strength: 2 });
@@ -192,7 +192,8 @@ export class DigitalSim {
       } else if (p.type === 'logic.clock') {
         const pf = parseEng(String(p.params.freq), 'Hz');
         const fr = pf.ok && pf.value > 0 ? pf.value : 1000;
-        const duty = Math.min(0.99, Math.max(0.01, (Number(p.params.duty ?? 50) || 50) / 100));
+        const pd = parseEng(String(p.params.duty ?? 50), '%');
+        const duty = Math.min(0.99, Math.max(0.01, (pd.ok ? pd.value : 50) / 100)); // the same bounds as the analog clock
         const periodPs = Math.max(2, Math.round(1 / fr / PS));
         const highPs = Math.max(1, Math.round(periodPs * duty));
         const drv: Driver = { value: 0, strength: 2 };

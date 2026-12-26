@@ -97,6 +97,7 @@ export function runPhasor(circuit: Circuit, freq: number): PhasorResult {
   if (excited === 0) warnings.push({ code: 'PHASOR_NO_SOURCE' });
   try {
     const s = new Solver(circuit);
+    s.c.bias = true;
     const st = s.opSettled();
     collectOp(circuit, s, st);
     const x0 = new Float64Array(s.c.x);

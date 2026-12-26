@@ -79,6 +79,9 @@ export class LogicChip extends Device {
   private warm = false;
   private lastVcc = 0;
   private outCurrents: number[] = [];
+  /** total current through the high-side drives (out of VCC) and the low-side drives (into GND) */
+  private iHigh = 0;
+  private iLow = 0;
   private forbidden: boolean[];
   private readonly abstract: boolean;
 
@@ -175,12 +178,22 @@ export class LogicChip extends Device {
     // small-signal: outputs act as their output resistances to the rails
     const fam = this.fam;
     const vs = this.abstract ? fam.vccNom : c.v0(this.vccNode()) - c.v0(this.gndNode());
-    if (!this.abstract) c.y(this.vccNode(), this.gndNode(), 1 / fam.rq, 0);
+    if (!this.abstract) {
+      c.y(this.vccNode(), this.gndNode(), 1 / fam.rq, 0);
+      if (fam.input === 'ttl' && fam.ttlPullup) for (const k of this.inIdx) c.y(this.pins[k], this.vccNode(), 1 / fam.ttlPullup, 0);
+    }
     for (const k of this.outIdx) {
       const d = this.base[k];
       const out = this.pins[k];
-      if (d.h > 0) c.y(out, this.abstract ? -1 : this.vccNode(), (d.h / fam.rOH(Math.max(vs, 0.1))), 0);
-      if (d.h > 0 && !this.abstract && fam.vOHdrop > 0) c.y(out, this.gndNode(), G_BLEED * d.h, 0);
+      if (d.h > 0) {
+        const gH = d.h / fam.rOH(Math.max(vs, 0.1));
+        if (this.abstract) c.y(out, -1, gH, 0);
+        else if (fam.vOHdrop > 0) {
+          // the slope of the one-way output stage at the operating point (as in `stamp`)
+          c.y(out, this.vccNode(), gH * sigmoid((c.v0(this.vccNode()) - c.v0(out) - fam.vOHdrop) / VS), 0);
+          c.y(out, this.gndNode(), G_BLEED * d.h, 0);
+        } else c.y(out, this.vccNode(), gH, 0);
+      }
       if (d.l > 0) c.y(out, this.abstract ? -1 : this.gndNode(), (d.l / fam.rOL(Math.max(vs, 0.1))), 0);
     }
   }
@@ -225,7 +238,7 @@ export class LogicChip extends Device {
       const n = this.pins[k];
       const p = this.def.pins[k];
       this.forbidden[k] = false;
-      if (this.fam.input === 'cmos' && !this.circuit.isAnchored(n)) {
+      if (this.fam.input === 'cmos' && !this.circuit.isReferenced(n)) {
         this.floating[k] = true;
         vals[k] = LX;
         continue;
@@ -376,6 +389,8 @@ export class LogicChip extends Device {
     const vs = this.supply(c);
     const gH = 1 / this.fam.rOH(Math.max(vs, 0.1));
     const gL = 1 / this.fam.rOL(Math.max(vs, 0.1));
+    this.iHigh = 0;
+    this.iLow = 0;
     for (const k of this.outIdx) {
       const out = this.pins[k];
       const d = c.mode === 'dc' ? this.base[k] : this.driveAt(k, c.t);
@@ -390,6 +405,8 @@ export class LogicChip extends Device {
       let il = d.l > 0 ? gL * d.l * (vo - c.v(this.gndNode())) : 0;
       if (d.h > 0 && !this.abstract && this.fam.vOHdrop > 0) il += G_BLEED * d.h * (vo - c.v(this.gndNode()));
       this.outCurrents[k] = il - ih; // into device at the pin
+      this.iHigh += ih;
+      this.iLow += il;
     }
     this.lastVcc = vs;
   }
@@ -397,13 +414,7 @@ export class LogicChip extends Device {
   pinCurrents(c: Ctx): number[] {
     // currents INTO the device; KCL over all pins sums to zero
     const cur = this.pins.map(() => 0);
-    let src = 0;
-    let snk = 0;
-    for (const k of this.outIdx) {
-      cur[k] = this.outCurrents[k];
-      if (this.outCurrents[k] < 0) src += -this.outCurrents[k];
-      else snk += this.outCurrents[k];
-    }
+    for (const k of this.outIdx) cur[k] = this.outCurrents[k];
     if (this.abstract) return cur;
     const vcc = this.vccNode();
     const gnd = this.gndNode();
@@ -415,8 +426,10 @@ export class LogicChip extends Device {
         cur[k] -= i;
         ipu += i;
       }
-    cur[this.vccIdx] = iq + ipu + src;
-    cur[this.gndIdx] = -iq - snk;
+    // the supply pins carry the whole high-side / low-side current, also the part that flows through both stages
+    // of one output (the internal bleed, the overlap during a transition) and never reaches the output pin
+    cur[this.vccIdx] = iq + ipu + this.iHigh;
+    cur[this.gndIdx] = -iq - this.iLow;
     return cur;
   }
 
@@ -521,6 +534,8 @@ export class LogicChip extends Device {
 export class Timer555 extends Device {
   private q = 0;
   private powered = false;
+  /** pin currents of the accepted solution: computed before `settle` may flip the output for the next one */
+  private cur: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
   constructor(id: string, pins: number[]) {
     super(id, '555', pins);
     this.hasEvents = true;
@@ -557,8 +572,13 @@ export class Timer555 extends Device {
     c.y(VCC, CTRL, 1 / 5000, 0);
     c.y(CTRL, N1, 1 / 5000, 0);
     c.y(N1, GND, 1 / 5000, 0);
-    if (this.q) c.y(OUT, VCC, 0.1, 0);
-    else {
+    c.y(VCC, GND, 1 / 1500, 0);
+    if (!this.powered) return;
+    if (this.q) {
+      c.y(OUT, VCC, 0.1 * sigmoid((c.v0(VCC) - c.v0(OUT) - 1.4) / VS), 0);
+      c.y(OUT, GND, G_BLEED, 0);
+      c.y(DIS, GND, 1e-9, 0);
+    } else {
       c.y(OUT, GND, 0.1, 0);
       c.y(DIS, GND, 0.1, 0);
     }
@@ -610,14 +630,36 @@ export class Timer555 extends Device {
     }
     return changed;
   }
-  pinCurrents(c: Ctx): number[] {
-    const [GND, , OUT, , , , DIS, VCC] = this.pins;
-    const iout = this.q
-      ? -0.1 * VS * softplus((c.v(VCC) - c.v(OUT) - 1.4) / VS) + G_BLEED * (c.v(OUT) - c.v(GND))
-      : 0.1 * (c.v(OUT) - c.v(GND));
-    const idis = this.q ? 0 : 0.1 * (c.v(DIS) - c.v(GND));
-    const ivcc = (c.v(VCC) - c.v(GND)) / 1500 + (c.v(VCC) - c.v(GND)) / 15000 + (iout < 0 ? -iout : 0);
-    return [-(ivcc + iout + idis), 0, iout, 0, 0, 0, idis, ivcc];
+  accept(c: Ctx): void {
+    const [GND, , OUT, , CTRL, , DIS, VCC] = this.pins;
+    const vg = c.v(GND);
+    const vcc = c.v(VCC);
+    const vctl = c.v(CTRL);
+    const vo = c.v(OUT) - vg;
+    // same elements as in `stamp`: the 5 kΩ divider (CTRL is its upper tap), the supply current, the two outputs
+    const iTop = (vcc - vctl) / 5000;
+    const iMid = (vctl - c.v(this.internal)) / 5000;
+    const iq = (vcc - vg) / 1500;
+    let high = 0;
+    let low = 0;
+    let dis = 0;
+    if (this.powered) {
+      if (this.q) {
+        high = 0.1 * VS * softplus((vcc - c.v(OUT) - 1.4) / VS);
+        low = G_BLEED * vo;
+        dis = 1e-9 * (c.v(DIS) - vg);
+      } else {
+        low = 0.1 * vo;
+        dis = 0.1 * (c.v(DIS) - vg);
+      }
+    }
+    const ictl = iMid - iTop;
+    const ivcc = iTop + iq + high;
+    const iout = low - high;
+    this.cur = [-(ivcc + iout + ictl + dis), 0, iout, 0, ictl, 0, dis, ivcc];
+  }
+  pinCurrents(): number[] {
+    return this.cur;
   }
   dcEdges(): Array<[number, number]> {
     return [
@@ -644,7 +686,10 @@ export class Timer555 extends Device {
   }
 }
 
-/** 78xx fixed positive regulator (behavioural): Vout = min(Vnom, Vin − dropout), pins IN GND OUT. */
+/**
+ * 78xx fixed positive regulator (behavioural): Vout = min(Vnom, Vin − dropout), pins IN GND OUT.
+ * The load current is drawn from IN (series pass transistor); an output pulled above its target sinks into GND.
+ */
 export class Regulator extends Device {
   private lastIn = 0;
   constructor(
@@ -673,11 +718,21 @@ export class Regulator extends Device {
     this.lastIn = vin;
     const { v, dv } = this.target(vin);
     const G = 1 / this.rout;
-    // Norton: i(into OUT from device) = G·(v(vin) − vout_rel)
-    c.g(OUT, GND, G);
-    c.vccs(GND, OUT, IN, GND, G * dv);
-    c.cur(GND, OUT, G * (v - dv * vin));
+    // Norton: i(out of the device at OUT) = G·(v(vin) − vout_rel), supplied by IN while it is positive
+    const from = v >= c.v(OUT) - c.v(GND) ? IN : GND;
+    c.vccs(from, OUT, GND, OUT, G);
+    c.vccs(from, OUT, IN, GND, G * dv);
+    c.cur(from, OUT, G * (v - dv * vin));
     c.g(IN, GND, 1 / 1000); // ≈5 mA quiescent at 5 V
+  }
+  stampAC(c: ACCtx): void {
+    const [IN, GND, OUT] = this.pins;
+    const { v, dv } = this.target(c.v0(IN) - c.v0(GND));
+    const G = 1 / this.rout;
+    const from = v >= c.v0(OUT) - c.v0(GND) ? IN : GND;
+    c.vccs(from, OUT, GND, OUT, G);
+    c.vccs(from, OUT, IN, GND, G * dv);
+    c.y(IN, GND, 1 / 1000, 0);
   }
   pinCurrents(c: Ctx): number[] {
     const [IN, GND, OUT] = this.pins;
@@ -685,7 +740,7 @@ export class Regulator extends Device {
     const { v } = this.target(vin);
     const iout = (v - (c.v(OUT) - c.v(GND))) / this.rout; // out of device into OUT net
     const iq = vin / 1000;
-    return [iq + Math.max(iout, 0), -(iq + iout), -iout];
+    return [iq + Math.max(iout, 0), Math.min(iout, 0) - iq, -iout];
   }
   dcEdges(): Array<[number, number]> {
     return [

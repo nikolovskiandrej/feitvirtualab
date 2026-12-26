@@ -61,7 +61,7 @@ export class OpAmp extends Device {
     const X = this.internal;
     const m = this.m;
     c.g(inp, inn, 1 / m.Rin);
-    c.g(vp, vn, m.Iq / Math.max(1, 30));
+    c.g(vp, vn, m.Iq / 30);
     // stage 1
     let vd = c.v(inp) - c.v(inn);
     // limit large input steps to keep tanh linearisation meaningful
@@ -203,9 +203,10 @@ export class OCComparator extends Device {
     c.cur(out, gnd, i + 1e-9 * vo - go * vo - gu * (c.v(inn) - c.v(inp)));
   }
   stampAC(c: ACCtx): void {
-    const [inp, inn, out, , gnd] = this.pins;
-    const u = (c.v0(inn) - c.v0(inp)) / this.vw;
-    const s = sigmoid(u);
+    const [inp, inn, out, vp, gnd] = this.pins;
+    c.y(vp, gnd, 1 / 20000, 0);
+    const powered = c.v0(vp) - c.v0(gnd) > 2;
+    const s = powered ? sigmoid((c.v0(inn) - c.v0(inp)) / this.vw) : 0;
     c.y(out, gnd, this.gon * s + 1e-9, 0);
     const vo = c.v0(out) - c.v0(gnd);
     c.vccs(out, gnd, inn, inp, (this.gon * s * (1 - s) * vo) / this.vw);

@@ -123,6 +123,12 @@ export function waveValue(w: Waveform, t: number): number {
   }
 }
 
+/** Quiescent value: the DC offset of a periodic shape (its phase does not move the bias point), otherwise the value at t = 0. */
+export function waveBias(w: Waveform): number {
+  if (w.enabled === false) return 0;
+  return w.shape === 'sine' || w.shape === 'square' || w.shape === 'triangle' || w.shape === 'sawtooth' ? w.offset : waveValue(w, 0);
+}
+
 /** Breakpoints (corners) of the waveform in [t0, t1]. Sorted, may contain duplicates. */
 export function waveBreakpoints(w: Waveform, t0: number, t1: number): number[] {
   const out: number[] = [];

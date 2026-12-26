@@ -727,3 +727,21 @@ Scratch (outside the project): `/tmp/claude-1000/s/899027932547/scratchpad/` (ba
 Released 0.3.0. Possible next work, in order of value:
 1. Done in 0.3.0 (LD ЛВ6 lab and guided PDF import).
 2. Rerun everything: `npm run typecheck && npm test && npm run build && npm run e2e` (no server on 4173).
+
+## Session 2026-12-26 — full audit and stabilisation (branch `audit/0.4.1`, local only, NOT pushed)
+
+The owner asked for an audit without publishing: a push to `main` deploys, so the work stays on the local branch.
+Baseline before any change (HEAD `ed88d4d`): typecheck 0 errors, 317 unit tests, build ok, 0 npm vulnerabilities, materials 14/14.
+
+### A. Simulation core — done
+Found by checking Kirchhoff's current law on the *reported* currents for every catalog part, then by hand calculation:
+- 78xx regulator drew its load current from ground instead of from its input; it had no AC model.
+- Supply-pin currents of 74xx/CD4xxx and of the NE555 were incomplete (bleed, overlap, divider, CTRL pin); the 555 also mixed
+  the old solution with the new output state for one sample.
+- AC and phasor analysis took the bias point at t = 0, so the phase of a sine source moved it. Now: the DC offset (also for DC).
+- Newton iteration stopped at 0.1 % of the node voltage (5 mV), which is > 1 % in a junction current: now `nrReltol` 1e-6.
+- An isolated ground domain or a floating source loop never converged; a domain called “REF” was merged with the main ground.
+- Initial voltage/current of C and L had no effect; “30%” duty and “500m” rails were misread by the digital engine.
+- 74LS192 down-count from 10…15; CD4017B clock gating with INH; comparator without supply in AC.
+- Diagnosis: shorted VPS, LED overcurrent, IC supply too low/too high were computed but never shown.
+Tests: `tests/unit/kcl.test.ts` (all parts), `tests/unit/sim-regressions.test.ts` — 53 of them fail on the old code.

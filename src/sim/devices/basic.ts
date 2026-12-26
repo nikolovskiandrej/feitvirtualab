@@ -1,6 +1,9 @@
 // Linear elements, independent and controlled sources, switches.
 import { Device, Ctx, ACCtx, DeviceInfo } from '../engine';
-import { Waveform, waveValue, waveBreakpoints, waveMaxStep } from '../waveforms';
+import { Waveform, waveValue, waveBias, waveBreakpoints, waveMaxStep } from '../waveforms';
+
+/** what a source delivers at the point being solved */
+const srcValue = (w: Waveform, c: Ctx): number => (c.bias ? waveBias(w) : waveValue(w, c.t));
 
 // UIC: a capacitor with an initial condition is a stiff Norton source during the t=0 solve.
 // 1e6 S keeps v(0) within ~ppm of IC for practical loads while staying well conditioned.
@@ -312,11 +315,8 @@ export class VoltageSource extends Device {
   private top(): number {
     return this.rSeries > 0 ? this.internal : this.pins[0];
   }
-  value(t: number): number {
-    return waveValue(this.wave, t);
-  }
   stamp(c: Ctx): void {
-    const v = this.value(c.mode === 'dc' ? c.t : c.t) * c.srcScale;
+    const v = srcValue(this.wave, c) * c.srcScale;
     c.vsrc(this.top(), this.pins[1], this.br, v);
     if (this.rSeries > 0) c.g(this.pins[0], this.internal, 1 / this.rSeries);
   }
@@ -339,9 +339,6 @@ export class VoltageSource extends Device {
   dcEdges(): Array<[number, number]> {
     return [[0, 1]];
   }
-  anchors(): number[] {
-    return [0, 1];
-  }
   idealVoltageEdges(): Array<[number, number]> {
     return this.rSeries > 0 ? [] : [[0, 1]];
   }
@@ -359,7 +356,7 @@ export class CurrentSource extends Device {
     super(id, 'I', [from, to]);
   }
   stamp(c: Ctx): void {
-    c.cur(this.pins[0], this.pins[1], waveValue(this.wave, c.t) * c.srcScale);
+    c.cur(this.pins[0], this.pins[1], srcValue(this.wave, c) * c.srcScale);
   }
   stampAC(c: ACCtx): void {
     const mag = this.wave.enabled === false ? 0 : (this.wave.acMag ?? 0);
@@ -373,12 +370,12 @@ export class CurrentSource extends Device {
     return waveMaxStep(this.wave);
   }
   pinCurrents(c: Ctx): number[] {
-    const i = waveValue(this.wave, c.t);
+    const i = srcValue(this.wave, c);
     // current enters the source at pin 0 and leaves at pin 1
     return [i, -i];
   }
   info(c: Ctx): DeviceInfo {
-    const i = waveValue(this.wave, c.t);
+    const i = srcValue(this.wave, c);
     const v = c.v(this.pins[0]) - c.v(this.pins[1]);
     return { values: { v, i, pAbsorbed: v * i } };
   }
@@ -412,9 +409,6 @@ export class VCVS extends Device {
   }
   dcEdges(): Array<[number, number]> {
     return [[0, 1]];
-  }
-  anchors(): number[] {
-    return [0, 1];
   }
   idealVoltageEdges(): Array<[number, number]> {
     return [[0, 1]];
@@ -488,9 +482,6 @@ export class CurrentControlled extends Device {
   }
   dcEdges(): Array<[number, number]> {
     return this.mode === 'H' ? [[0, 1], [2, 3]] : [[2, 3]];
-  }
-  anchors(): number[] {
-    return this.mode === 'H' ? [0, 1] : [];
   }
   idealVoltageEdges(): Array<[number, number]> {
     return this.mode === 'H' ? [[0, 1], [2, 3]] : [[2, 3]];

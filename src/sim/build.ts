@@ -73,6 +73,7 @@ export function buildCircuit(doc: CircuitDoc, opts: BuildOptions = {}): Built {
   // stable node order: sorted net names
   const names = netlist.nets.map((n) => n.name).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   for (const nm of names) nodeOf[nm] = circuit.node(nm);
+  for (const n of netlist.nets) if (n.domain && nodeOf[n.name] >= 0) circuit.domainRefs.add(nodeOf[n.name]);
 
   const startup: L = opts.startup === 'X' ? 2 : 0;
   const warn = (partId: string, code: string, detail?: string, severity: Severity = 'warning') =>
@@ -110,7 +111,7 @@ export function buildCircuit(doc: CircuitDoc, opts: BuildOptions = {}): Built {
     }
     if (part.type === 'rail') {
       const nm = pn.V;
-      const v = Number.parseFloat(String(part.params.V));
+      const v = parseEng(String(part.params.V), 'V').value;
       const prev = rails.get(nm);
       if (prev) {
         if (Math.abs(prev.v - v) > 1e-12)
@@ -204,7 +205,7 @@ function staticChecks(circuit: Circuit, netlist: Netlist, partOfDevice: Record<s
   const curSrcNets = new Set<number>();
   for (const d of circuit.devices) if (d.kind === 'I' || d.kind === 'G' || d.kind === 'F') d.pins.slice(0, 2).forEach((p) => p >= 0 && curSrcNets.add(p));
   for (let i = 0; i < N; i++) {
-    if (circuit.isAnchored(i)) continue;
+    if (circuit.isReferenced(i)) continue;
     const nm = circuit.nodeNames[i];
     if (nm.includes('#')) continue; // internal nodes inherit their part's status
     const net = netlist.netByName.get(nm);

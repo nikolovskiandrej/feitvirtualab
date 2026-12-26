@@ -14,6 +14,11 @@ export const VT_27C = 0.025865; // thermal voltage kT/q at 300.15 K
 
 export interface SimOptions {
   reltol: number;
+  /**
+   * Relative voltage tolerance of the Newton iteration. Junction currents change by e per 26 mV, so the 0.1 % that is
+   * enough for the step control (5 mV on a 5 V node) would leave currents wrong by over 1 %.
+   */
+  nrReltol: number;
   vntol: number;
   abstol: number;
   gmin: number;
@@ -31,6 +36,7 @@ export interface SimOptions {
 
 export const defaultOptions: SimOptions = {
   reltol: 1e-3,
+  nrReltol: 1e-6,
   vntol: 1e-6,
   abstol: 1e-12,
   gmin: 1e-12,
@@ -56,6 +62,8 @@ export class Ctx {
   noncon = false;
   vt = VT_27C;
   uic = false;
+  /** quiescent (bias) point: periodic sources stand at their DC offset, whatever their phase */
+  bias = false;
   /** set during the first NR iteration of an analysis point */
   firstIter = true;
   constructor(public n: number) {
@@ -265,7 +273,10 @@ export abstract class Device {
   dcEdges(): Array<[number, number]> {
     return [];
   }
-  /** pins whose voltage this device defines (sources, driven outputs) */
+  /**
+   * Pins whose voltage to ground this device defines (driven outputs). A source is not one: it only ties its two
+   * terminals together (`dcEdges`), so a floating source leaves its part of the circuit without a reference.
+   */
   anchors(_c: Ctx | null): number[] {
     return [];
   }
@@ -303,7 +314,7 @@ export class Circuit {
   }
 
   node(name: string): number {
-    if (name === '0' || name === 'GND_REF') return -1;
+    if (name === '0') return -1;
     let i = this.nodeIndex.get(name);
     if (i === undefined) {
       i = this.nodeNames.length;
@@ -341,8 +352,12 @@ export class Circuit {
     return this.nodeNames.length;
   }
 
-  /** 1 if the node has a DC path to a voltage-defining anchor (ground, source, driven output). */
+  /** 1 if the node has a DC path to a voltage-defining anchor (ground, driven output). */
   anchored: Uint8Array = new Uint8Array(0);
+  /** reference nodes of isolated ground domains: 0 V of a part of the circuit without a path to the main ground */
+  domainRefs = new Set<number>();
+  /** 1 if the node has a DC path to an anchor or to the reference of an isolated domain */
+  private referenced: Uint8Array = new Uint8Array(0);
 
   /** Recompute `anchored` from device DC edges and anchors at the solution in c.x. */
   computeAnchors(c: Ctx | null): void {
@@ -378,12 +393,21 @@ export class Circuit {
     const out = new Uint8Array(N);
     for (let i = 0; i < N; i++) out[i] = rootAnch[find(i)];
     this.anchored = out;
+    const rootRef = rootAnch.slice();
+    for (const r of this.domainRefs) rootRef[find(r)] = 1;
+    this.referenced = new Uint8Array(N);
+    for (let i = 0; i < N; i++) this.referenced[i] = rootRef[find(i)];
   }
 
   isAnchored(node: number): boolean {
     if (node < 0) return true;
     if (node >= this.anchored.length) return true;
     return this.anchored[node] === 1;
+  }
+
+  /** as `isAnchored`, or connected to the ground symbol of an isolated domain */
+  isReferenced(node: number): boolean {
+    return node < 0 || node >= this.referenced.length || this.referenced[node] === 1;
   }
 }
 
@@ -405,6 +429,7 @@ export class Solver {
    * Per-unknown shunt conductance to ground. Only nodes WITHOUT a DC path to a reference get
    * opts.gshunt (keeps the matrix regular for floating nodes, e.g. series capacitors or open CMOS
    * inputs); well-posed nodes get none, so linear results are exact. Internal device nodes keep it.
+   * In an isolated ground domain only the domain's ground node gets a shunt, so it stands at 0 V.
    */
   readonly shunt: Float64Array;
 
@@ -427,7 +452,7 @@ export class Solver {
     const circ = this.circuit;
     circ.computeAnchors(this.c);
     const gs = circ.opts.gshunt;
-    for (let i = 0; i < this.nNodes; i++) this.shunt[i] = circ.isAnchored(i) ? 0 : gs;
+    for (let i = 0; i < this.nNodes; i++) this.shunt[i] = circ.isAnchored(i) || (circ.isReferenced(i) && !circ.domainRefs.has(i)) ? 0 : gs;
   }
 
   private assemble(): void {
@@ -460,13 +485,15 @@ export class Solver {
       luSolve(this.lu, n, this.perm, c.b, this.xNew);
       let converged = !c.noncon;
       let maxDv = 0;
+      // a solution that keeps moving within the old, looser tolerance is still accepted after half of the iterations
+      const vtol = it < maxIter / 2 ? o.nrReltol : o.reltol;
       for (let i = 0; i < n; i++) {
         const xn = this.xNew[i];
         if (!Number.isFinite(xn)) return -1;
         const d = Math.abs(xn - c.x[i]);
         if (this.isVoltage[i]) {
           if (d > maxDv) maxDv = d;
-          if (d > o.reltol * Math.max(Math.abs(xn), Math.abs(c.x[i])) + o.vntol) converged = false;
+          if (d > vtol * Math.max(Math.abs(xn), Math.abs(c.x[i])) + o.vntol) converged = false;
         } else if (d > o.reltol * Math.max(Math.abs(xn), Math.abs(c.x[i])) + o.abstol) converged = false;
       }
       // damping for large voltage jumps in nonlinear circuits (keeps exponentials sane)
@@ -593,6 +620,7 @@ export interface OpResult {
 
 export function runOp(circuit: Circuit, initial?: Float64Array): OpResult {
   const s = new Solver(circuit);
+  s.c.bias = true;
   try {
     const stats = s.opSettled(initial);
     return collectOp(circuit, s, stats);
@@ -638,6 +666,7 @@ export interface SweepResult {
 /** DC sweep: `set` mutates the swept parameter before each point. */
 export function runDcSweep(circuit: Circuit, values: number[], set: (v: number) => void): SweepResult {
   const s = new Solver(circuit);
+  s.c.bias = true;
   const res: SweepResult = { kind: 'dcsweep', ok: true, values: [], nodeVoltages: {}, pinCurrents: {}, states: {} };
   for (const nm of circuit.nodeNames) res.nodeVoltages[nm] = [];
   for (const d of circuit.devices) {
@@ -702,6 +731,8 @@ export interface TranResult {
   steps: { accepted: number; rejected: number; newtonFailures: number };
   truncated: boolean;
   error?: string;
+  /** device state at the last accepted point */
+  info?: Record<string, DeviceInfo>;
   final?: TranState;
   stoppedAt?: number;
 }
@@ -971,6 +1002,7 @@ export function runTran(circuit: Circuit, opts: TranOptions): TranResult {
     ok: true,
     steps: { accepted, rejected, newtonFailures: nrFail },
     truncated: false,
+    info: Object.fromEntries(devs.map((d) => [d.id, d.info(c)])),
     final: { t, x: new Float64Array(x), xPrev: new Float64Array(xPrev), hPrev, h },
     stoppedAt: tstart0 === 0 ? undefined : t,
   });
@@ -1007,6 +1039,7 @@ export function freqList(fstart: number, fstop: number, points: number, scale: '
  */
 export function runAc(circuit: Circuit, freqs: number[]): AcResult {
   const s = new Solver(circuit);
+  s.c.bias = true;
   const op = (() => {
     try {
       const st = s.opSettled();

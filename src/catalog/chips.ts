@@ -676,13 +676,14 @@ const udCounter = (modulo: number) => (io: ChipIO) => {
   const up = io.i('UP');
   const down = io.i('DOWN');
   const data = lnum([io.i('A'), io.i('B'), io.i('C'), io.i('D')]);
+  // a decade counter loaded with 10…15 steps through the binary codes until it is back in 0…9
+  const m = modulo === 10 && cnt !== null && cnt > 9 ? 16 : modulo;
   if (clr === 1) cnt = 0;
   else if (clr === 2) cnt = null;
-  else if (load === 0) cnt = data === null ? null : modulo === 10 && data > 9 ? data : data;
+  else if (load === 0) cnt = data;
   else if (load === 2) cnt = null;
-  else if (io.rise('UP') && down === 1) cnt = cnt === null ? null : (cnt + 1) % (modulo === 10 && cnt > 9 ? 16 : modulo);
-  else if (io.rise('DOWN') && up === 1)
-    cnt = cnt === null ? null : (cnt - 1 + modulo) % (modulo === 10 && cnt > 9 ? 16 : modulo);
+  else if (io.rise('UP') && down === 1) cnt = cnt === null ? null : (cnt + 1) % m;
+  else if (io.rise('DOWN') && up === 1) cnt = cnt === null ? null : (cnt - 1 + m) % m;
   else if (io.maybeRise('UP') || io.maybeRise('DOWN')) cnt = null;
   io.s.cnt = cnt;
   const bits = lbits(cnt, 4);
@@ -797,8 +798,11 @@ def({
     const rst = io.i('RST');
     // the count without a reset
     let n = c;
-    if (io.rise('CLK') && io.i('INH') === 0) n = c === null ? null : (c + 1) % 10;
-    else if ((io.rise('CLK') && io.i('INH') === 2) || io.maybeRise('CLK')) n = null;
+    // the counter is clocked by CLK·¬INH: a rising CLK while INH is low, or a falling INH while CLK is high
+    const g0 = land(io.p('CLK'), lnot(io.p('INH')));
+    const g1 = land(io.i('CLK'), lnot(io.i('INH')));
+    if (g0 === 0 && g1 === 1) n = c === null ? null : (c + 1) % 10;
+    else if ((g0 === 0 && g1 === 2) || (g0 === 2 && g1 === 1)) n = null;
     // RESET unknown (e.g. fed back from the counter's own Q3 while the outputs power up): the result is known only
     // when counting and resetting agree, i.e. when the count is 0 anyway
     if (rst === 1) c = 0;
