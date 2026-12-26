@@ -20,6 +20,7 @@ import type { RunKind } from '../sim/run';
 import { startRouting } from './route';
 import { useBenchPlayback } from './bench/playback';
 import { startAuth } from './auth';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const Bench3D = lazy(() => import('./bench/Bench3D'));
 const Authoring = lazy(() => import('./tools/Authoring'));
@@ -331,9 +332,11 @@ function Canvas() {
   if (ref?.bench) return <BoardView readOnlyBench={ref.bench} />;
   if (view === '3d' && !webglFailed)
     return (
-      <Suspense fallback={<div className="loading">{t('running')}</div>}>
-        <Bench3D />
-      </Suspense>
+      <ErrorBoundary flat={() => useStore.getState().setView('board')}>
+        <Suspense fallback={<div className="loading">{t('loading')}</div>}>
+          <Bench3D />
+        </Suspense>
+      </ErrorBoundary>
     );
   return <BoardView />;
 }
@@ -494,11 +497,11 @@ export function App() {
       ) : screen === 'work' && project ? (
         <Workbench />
       ) : screen === 'library' || screen === 'review' ? (
-        <Suspense fallback={<div className="loading">…</div>}>{screen === 'library' ? <Labs /> : <Review />}</Suspense>
+        <Suspense fallback={<div className="loading">{t('loading')}</div>}>{screen === 'library' ? <Labs /> : <Review />}</Suspense>
       ) : screen === 'home' || !['authoring', 'logic', 'uncertainty', 'intro'].includes(screen) ? (
         <Home />
       ) : (
-        <Suspense fallback={<div className="loading">{t('running')}</div>}>
+        <Suspense fallback={<div className="loading">{t('loading')}</div>}>
           <div className="toolscreen">
             <header className="toolbar">
               <button className="tb home" onClick={() => useStore.getState().go('home')} aria-label={t('home')} data-testid="btn-home">

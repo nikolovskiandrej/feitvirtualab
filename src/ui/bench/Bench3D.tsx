@@ -654,6 +654,7 @@ export default function Bench3D() {
       c.moved = true;
     });
     const ro = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return; // hidden (a phone showing another region): keep the last frame
       renderer.setSize(el.clientWidth, el.clientHeight);
       camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
       camera.updateProjectionMatrix();
@@ -695,6 +696,7 @@ export default function Bench3D() {
       for (const k of ['stat', 'dyn', 'over'] as const) c.trash[k].forEach((d) => d.dispose());
       c.mats.forEach((m) => m.dispose());
       renderer.dispose();
+      renderer.forceContextLoss(); // browsers allow few WebGL contexts: give this one back now, not at some later GC
       renderer.domElement.remove();
       ctx.current = null;
     };

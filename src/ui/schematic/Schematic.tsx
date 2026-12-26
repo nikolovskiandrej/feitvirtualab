@@ -143,7 +143,10 @@ export function Schematic({ readOnlyDoc }: { readOnlyDoc?: CircuitDoc }) {
           const clip = E.copySel(s.project.doc, s.sel);
           if (clip) {
             useStore.setState({ clipboard: clip });
-            if (k === 'x') s.editDoc((d) => E.deleteSel(d, s.sel));
+            if (k === 'x') {
+              s.editDoc((d) => E.deleteSel(d, s.sel));
+              s.setSel(E.emptySel());
+            }
           }
           e.preventDefault();
         } else if (k === 'v' || k === 'd') {
@@ -650,7 +653,7 @@ export function Schematic({ readOnlyDoc }: { readOnlyDoc?: CircuitDoc }) {
       {empty && !readOnly ? <div className="empty-hint">{t('emptyCanvas')}</div> : null}
       <div className="canvas-hud" aria-hidden>
         {mouse ? `x ${Math.round(mouse.x)}  y ${Math.round(mouse.y)}` : ''} · {Math.round(view.z * 6.25)}%{tool.kind === 'wire' ? ` · ${routeMode === 'hv' ? '⌐' : '¬'} (/)` : ''}
-        {hoverNet ? ` · ${locale === 'mk' ? 'јазол' : 'net'} ${hoverNet === '0' ? '0 (маса)' : hoverNet}` : ''}
+        {hoverNet ? ` · ${locale === 'mk' ? 'јазол' : 'net'} ${hoverNet === '0' ? (locale === 'mk' ? '0 (маса)' : '0 (ground)') : hoverNet}` : ''}
       </div>
     </div>
   );

@@ -52,7 +52,7 @@ export default defineConfig({
   webServer: {
     command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/`,
-    reuseExistingServer: true,
+    reuseExistingServer: false, // a server already on this port could be showing another build: refuse instead of testing it
     timeout: 180_000,
   },
 });

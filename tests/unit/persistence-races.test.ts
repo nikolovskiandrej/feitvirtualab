@@ -141,6 +141,31 @@ describe('storage', () => {
   });
 });
 
+describe('the reason of a failed save is reported', () => {
+  const failWith = async (put: (this: IDBObjectStore, v: unknown) => IDBRequest<IDBValidKey>, base?: number) => {
+    const p = newProject('причина');
+    await saveProject(p);
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(put as never);
+    try {
+      return await saveProject(p, base).then(() => null, (e: unknown) => e as Error);
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  it('refused at once or while the transaction runs, with and without a known revision', async () => {
+    for (const base of [undefined, 0]) {
+      const thrown = await failWith(() => {
+        throw new Error('quota exhausted');
+      }, base);
+      expect(thrown?.message).toBe('quota exhausted');
+      const async = await failWith(function (v) {
+        return this.add(v); // the id exists: this request fails later, as a full disk does
+      }, base);
+      expect(async?.name).toBe('ConstraintError');
+    }
+  });
+});
+
 describe('damaged files', () => {
   const file = (change: (raw: any) => void) => {
     const p = newProject('Клупа', '3d');

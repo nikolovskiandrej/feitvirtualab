@@ -62,16 +62,16 @@ export function startAuth(): void {
   });
 }
 
-export async function signOut(): Promise<void> {
+/** false when the server did not confirm the sign-out: the session is then still open and the page says so */
+export async function signOut(): Promise<boolean> {
   try {
     useStore.getState().journalNow();
     await useStore.getState().saveNow();
   } catch {
     /* nothing open */
   }
-  try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
-  } finally {
-    location.replace('/login?out=1');
-  }
+  const r = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null);
+  if (!r?.ok) return false;
+  location.replace('/login?out=1');
+  return true;
 }

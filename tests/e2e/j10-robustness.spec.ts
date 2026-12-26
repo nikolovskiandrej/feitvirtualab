@@ -981,3 +981,23 @@ test('J10g — production build: fresh, served with its Content-Security-Policy 
   expect(requests.every((r) => isLocal(r.url))).toBe(true);
   expect(w.errors).toEqual([]);
 });
+
+test('J10h — a part of the program that cannot be loaded gives a message and a way on, not an empty page', async ({ page }) => {
+  await page.route(/assets\/Bench3D-.*\.js/, (r) => r.abort());
+  await openHome(page);
+  await page.getByTestId('new-ni').click();
+  const failed = page.getByTestId('screen-error');
+  await expect(failed).toBeVisible();
+  await expect(failed).toContainText('3D приказот не може да се прикаже');
+  await expect(failed.getByRole('button', { name: 'Вчитај повторно' })).toBeVisible();
+  // the project stays usable: the flat view needs no 3D
+  await failed.getByRole('button', { name: 'Отвори рамен приказ' }).click();
+  await expect(page.getByTestId('board-view')).toBeVisible();
+  await expect(failed).toHaveCount(0);
+  // the connection is back: a reload opens the 3D view again
+  await page.unroute(/assets\/Bench3D-.*\.js/);
+  await page.reload();
+  await page.getByTestId('recent-item').first().locator('button.linkish').click();
+  await page.getByTestId('view-3d').click();
+  await expect(page.getByTestId('bench3d-canvas')).toBeVisible();
+});

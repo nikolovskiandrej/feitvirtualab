@@ -1,5 +1,6 @@
 // Shell header of the screens around the workbench: the mark and name, the main navigation (dashboard, lab library,
 // tools) and the language / motion settings. The workbench and the tool screens keep their own toolbars.
+import { useState } from 'react';
 import { useStore } from './store';
 import { signOut } from './auth';
 import type { Screen } from './store';
@@ -12,6 +13,7 @@ export function AppHeader({ active }: { active: Screen }) {
   const locale = useStore((s) => s.locale) as Locale;
   const reducedMotion = useStore((s) => s.reducedMotion);
   const auth = useStore((s) => s.auth);
+  const [stuck, setStuck] = useState(false);
   const S = useStore.getState;
   const mk = locale === 'mk';
   const nav: Array<[Screen, string, string]> = [
@@ -61,9 +63,14 @@ export function AppHeader({ active }: { active: Screen }) {
               <span className="acct-dot" aria-hidden="true" />
               {auth.user}
             </span>
-            <button className="mini ghost" onClick={() => void signOut()} data-testid="btn-logout">
+            <button className="mini ghost" onClick={() => void signOut().then((ok) => setStuck(!ok))} data-testid="btn-logout">
               {mk ? 'Одјави се' : 'Sign out'}
             </button>
+            {stuck ? (
+              <span className="acct-error" role="alert">
+                {mk ? 'Одјавувањето не успеа. Проверете ја врската.' : 'Sign-out failed. Check the connection.'}
+              </span>
+            ) : null}
           </div>
         ) : null}
         {active === 'home' ? (

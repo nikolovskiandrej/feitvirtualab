@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import './ui/styles.css';
 import { App } from './ui/App';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { restoreSettings, useStore } from './ui/store';
 import { recoverJournal, RecoveryReport } from './storage/journal';
 import { unlockFromUrl } from './ui/owner';
@@ -36,7 +37,9 @@ async function boot(): Promise<void> {
   void useStore.getState().loadCustom();
   createRoot(root!).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
 }

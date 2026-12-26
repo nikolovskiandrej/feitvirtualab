@@ -156,3 +156,30 @@ test('A6 — phone size: the sign-in page fits and the test account is in no bui
     expect(text.includes(SECRET), f).toBe(false);
   }
 });
+
+test('A7 — “next” cannot lead to another site, and a malformed address is an ordinary refusal', async ({ page, request }) => {
+  for (const next of ['/%09/evil.example', '//evil.example', '/%5Cevil.example', 'https://evil.example/']) {
+    await page.context().clearCookies();
+    await page.goto(`/login?next=${next}`);
+    await signIn(page);
+    await expect(page.getByTestId('home')).toBeVisible();
+    expect(new URL(page.url()).hostname, next).toBe('localhost');
+  }
+  const r = await request.get('/%', { headers: { 'sec-fetch-dest': 'script' }, maxRedirects: 0 });
+  expect(r.status()).toBeGreaterThanOrEqual(400);
+  expect(r.status()).toBeLessThan(500);
+  expect((await request.get('/login')).status()).toBe(200); // still running
+});
+
+test('A8 — a sign-out the server did not confirm is reported, not presented as done', async ({ page }) => {
+  await page.goto('/login');
+  await signIn(page);
+  await expect(page.getByTestId('home')).toBeVisible();
+  await page.route('**/api/auth/logout', (r) => r.abort());
+  await page.getByTestId('btn-logout').click();
+  await expect(page.getByTestId('account').getByRole('alert')).toHaveText('Одјавувањето не успеа. Проверете ја врската.');
+  await expect(page).not.toHaveURL(/login/);
+  await page.unroute('**/api/auth/logout');
+  await page.getByTestId('btn-logout').click();
+  await expect(page).toHaveURL(/\/login\?out=1$/);
+});

@@ -115,7 +115,7 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
         const r = fn(s);
         if (r) r.onsuccess = () => (result = r.result);
         t.oncomplete = () => resolve(result);
-        t.onerror = () => reject(t.error);
+        // a failed request aborts the transaction; only then does `t.error` carry the reason (it is still null at 'error')
         t.onabort = () => reject(t.error ?? new Error('transaction aborted'));
       }),
   );
@@ -139,6 +139,7 @@ export async function saveProject(p: Project, base?: number): Promise<void> {
   // round-trip through JSON: stored data is plain (no class instances, no functions)
   const plain = JSON.parse(JSON.stringify(p)) as Project;
   let conflict = false;
+  let refused: unknown = null; // `put` itself threw: that is the reason to report, not the abort that follows
   await tx<unknown>(
     'projects',
     'readwrite',
@@ -148,11 +149,19 @@ export async function saveProject(p: Project, base?: number): Promise<void> {
       r.onsuccess = () => {
         const cur = r.result;
         conflict = !!cur && (cur.rev ?? 0) > base && cur.by !== plain.by;
-        if (!conflict) s.put(plain);
+        if (conflict) return;
+        try {
+          s.put(plain);
+        } catch (e) {
+          refused = e;
+          s.transaction.abort();
+        }
       };
     },
     'strict',
-  );
+  ).catch((e) => {
+    throw refused ?? e;
+  });
   if (conflict) throw new SaveConflict();
 }
 

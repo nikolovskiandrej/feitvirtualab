@@ -56,6 +56,7 @@ const S = {
   zoomOut: ['Одзумирај', 'Zoom out'],
   run: ['Симулирај', 'Run'],
   running: ['Се пресметува…', 'Running…'],
+  loading: ['Се вчитува…', 'Loading…'],
   stop: ['Запри', 'Stop'],
   autoRun: ['Автоматски', 'Auto'],
   analysis: ['Анализа', 'Analysis'],

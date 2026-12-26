@@ -357,6 +357,23 @@ svg :focus-visible {
   padding: 24px;
   color: var(--muted);
 }
+.screen-error {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(24px, 8vh, 72px) 20px 24px;
+}
+.screen-error p {
+  margin: 0 0 8px;
+}
+.screen-error .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.screen-error code {
+  overflow-wrap: anywhere;
+}
 .badge {
   display: inline-block;
   font-size: 11px;
@@ -3908,6 +3925,10 @@ select option {
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 3px rgba(143, 209, 158, 0.18);
+}
+.acct-error {
+  font-size: 12px;
+  color: var(--bad);
 }
 .appbar .appbar-acct button {
   min-height: 32px;
