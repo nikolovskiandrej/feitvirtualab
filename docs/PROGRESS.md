@@ -728,7 +728,7 @@ Released 0.3.0. Possible next work, in order of value:
 1. Done in 0.3.0 (LD ЛВ6 lab and guided PDF import).
 2. Rerun everything: `npm run typecheck && npm test && npm run build && npm run e2e` (no server on 4173).
 
-## Session 2026-12-26 — full audit and stabilisation (branch `audit/0.4.1`, local only, NOT pushed)
+## Session 2026-12-26 — full audit and stabilisation (0.4.1, published)
 
 The owner asked for an audit without publishing: a push to `main` deploys, so the work stays on the local branch.
 Baseline before any change (HEAD `ed88d4d`): typecheck 0 errors, 317 unit tests, build ok, 0 npm vulnerabilities, materials 14/14.
@@ -787,9 +787,13 @@ history: placeholders, test fixtures and the dummy hash only.
 
 ### Known, left as is
 - FGEN of the NI ELVIS accepts up to 20 Vpp: no supplied source states the limit. Initial conditions (`ic`) of parts are not used on
-  the bench. `dist/` contains source maps (served only after sign-in). Without KV the sign-in limit is per function instance.
+  the bench. 
 - A reopened 2D project waits for „Симулирај“ (automatic runs follow edits only); a reload opens the dashboard. Same as before the audit.
 
+### I. Published without the sign-in — done (`9450e51`)
+- At the author's request the sign-in is removed (middleware, `/api/auth`, login page, account in the header, their tests and
+  `docs/AUTH.md`); revert that commit to bring it back. `/login` redirects to `/`; source maps are not built. Merged into `main`, live
+  check passed. `AUTH_SECRET` and `AUTH_USERS` are still set in the Vercel project and are no longer read.
+
 ### NEXT
-1. Read `docs/RELEASE-REPORT.mk.md` („Ревизија 0.4.1“) and decide on publishing: merging `audit/0.4.1` into `main` and pushing deploys.
-2. Everything else as before (8 topics without sheets, G-04 pinouts, Firefox project).
+1. Everything else as before (8 topics without sheets, G-04 pinouts, Firefox project).
