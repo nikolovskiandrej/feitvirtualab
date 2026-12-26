@@ -77,7 +77,6 @@ export class LogicChip extends Device {
    * not treated as clock edges (no spurious counts at power-up).
    */
   private warm = false;
-  private lastVcc = 0;
   private outCurrents: number[] = [];
   /** total current through the high-side drives (out of VCC) and the low-side drives (into GND) */
   private iHigh = 0;
@@ -327,7 +326,6 @@ export class LogicChip extends Device {
 
   settle(c: Ctx): boolean {
     const vs = this.supply(c);
-    this.lastVcc = vs;
     const immediate = c.mode === 'dc';
     if (vs < this.fam.vccMinFunctional) {
       this.warm = false;
@@ -408,7 +406,6 @@ export class LogicChip extends Device {
       this.iHigh += ih;
       this.iLow += il;
     }
-    this.lastVcc = vs;
   }
 
   pinCurrents(c: Ctx): number[] {

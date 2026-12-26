@@ -352,7 +352,7 @@ export function layout(net: Network, chipFor: Record<string, string>, holes: Hol
   });
   const holeOf = (e: End) => holes.nearPin(e.chip.site, e.chip.pins, e.pin);
   const rowOf = (e: End) => Number(/\d+$/.exec(dipHole(e.chip.site, e.chip.pins, e.pin))![0]);
-  net.vars.forEach((v, k) => {
+  net.vars.forEach((_, k) => {
     actions.push({ op: 'set', path: `dio.dir.${k}`, value: 'out' });
   });
   for (const [key, ends] of sinks) {

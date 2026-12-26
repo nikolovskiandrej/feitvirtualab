@@ -701,7 +701,6 @@ export interface TranOptions {
   /** suggested output step (also caps the internal step at tstep·4 unless maxStep given) */
   tstep: number;
   maxStep?: number;
-  tstart?: number;
   uic?: boolean;
   /** initial node voltages for UIC */
   ic?: Record<string, number>;

@@ -57,9 +57,6 @@ export function parseEng(input: string, expectedUnit?: string): ParseResult {
   let rest = m[3];
   // Ambiguity: "1m" could be milli or "1 m(eter)" — we always read milli. "1M" is mega.
   // A bare unit like "F" right after the number must not be read as a prefix ("1F" = 1 farad).
-  if (prefix === 'f' && rest === '' && expectedUnit === 'F') {
-    // lower-case f alone after a number is femto, keep
-  }
   if (rest !== '' && !isUnit(rest, expectedUnit)) {
     // e.g. "10mF": prefix m, unit F — ok. "10Mohm" handled by isUnit.
     return { ok: false, value: NaN, error: `unknown unit "${rest}"` };

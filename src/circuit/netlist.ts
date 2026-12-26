@@ -1,6 +1,6 @@
 // Schematic geometry → electrical nets.
 //
-// Connectivity rules (documented in docs/ARCHITECTURE.md §Netlist):
+// Connectivity rules:
 //  1. Wire endpoints, pins, junction dots and net labels that share a grid point are connected.
 //  2. A wire endpoint, pin, junction or label lying on the interior of a wire connects to that wire
 //     (T-junction). The editor draws a junction dot there automatically.

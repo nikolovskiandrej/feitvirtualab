@@ -286,7 +286,6 @@ export function analyse(ex: Extracted): Analysis {
   const lines = contentLines(ex);
   const S = (l: Line) => spot(ex, l);
   const first = ex.pages[0]?.lines ?? [];
-  const all = lines.map((l) => l.text).join('\n');
 
   // ── course
   let course: Found<string | null> = found(null, [], 'low', { mk: 'Предметот не е препознаен.', en: 'The course was not recognised.' });
@@ -571,7 +570,6 @@ export function analyse(ex: Extracted): Analysis {
     if (l) instruments.push(found(id, [S(l)]));
   }
 
-  void all;
   // ── numbered task headings (first occurrence of each number)
   const heads: Array<Found<string>> = [];
   for (const l of lines) {

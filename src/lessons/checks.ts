@@ -733,7 +733,6 @@ function evalMeasure(c: Extract<Check, { kind: 'measure' }>, b: Binding, ctx: Ch
         const yin = seriesOf(res, R.net!, null)!;
         const yout = seriesOf(res, A!.net!, null)!;
         const wi = windowed(res, yin);
-        const wo = windowed(res, yout);
         const per = periodic(wi.t, wi.y);
         if (!per) return outcome(false, 'measure', 'NOT_PERIODIC', T('Влезниот сигнал не е периодичен во прозорецот.', 'The input is not periodic in the window.'));
         const periods = Math.max(1, Math.floor((wi.t[wi.t.length - 1] - wi.t[0]) * per.freq));
@@ -749,7 +748,6 @@ function evalMeasure(c: Extract<Check, { kind: 'measure' }>, b: Binding, ctx: Ch
           unit = '';
           x = (fo.amp / Math.max(fi.amp, 1e-15)) * (Math.abs(dphi) > 90 ? -1 : 1);
         }
-        void wo;
       }
       break;
     }

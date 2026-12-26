@@ -1,6 +1,6 @@
 // Pure 4-state event-driven digital simulator for the Logic Design workbench.
 //
-// Policies (documented in docs/ARCHITECTURE.md §Digital engine):
+// Policies:
 // - Values: 0, 1, X (unknown), Z (high impedance). Drivers have strength strong (outputs, sources,
 //   rails) or weak (resistor pull-up / pull-down to a constant rail).
 // - Resolution: strong drivers that agree win; disagreeing strong drivers → X and a CONTENTION flag;

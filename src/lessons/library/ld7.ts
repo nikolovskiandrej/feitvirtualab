@@ -9,7 +9,7 @@
 // down (rows 30–32, 35–37, 40–42) with their 10 kΩ base resistors across the gap.
 import type { Action, Check, Endpoint, Read, Step, TimingSpec } from '../schema';
 import { all, any, answer, choiceQ, conn, exercise, GND, notConn, numQ, pin, setting, sig, sigHole, step, tr, bus } from './kit';
-import { FIVE, LDSRC, NI_MAN, onBus, powerStep, RAILS, RAILS_B, supplyChecks, toRail } from './ld';
+import { LDSRC, NI_MAN, onBus, powerStep, RAILS, RAILS_B, supplyChecks, toRail } from './ld';
 
 const U1P = 'A:e10'; // CD4017B #1 (rows), 16 pins: rows 10–17
 const U2P = 'A:e30'; // CD4017B #2 (columns), 16 pins: rows 30–37

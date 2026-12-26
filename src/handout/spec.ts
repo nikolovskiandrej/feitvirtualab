@@ -7,7 +7,7 @@ import { LESSON_BY_ID } from '../lessons/library';
 import type { Exercise } from '../lessons/schema';
 import { BJT_MODELS as CAT_BJT } from '../catalog/models';
 import type { Analysis, EnvId, Found } from './analyze';
-import { chipFn, chipType } from './analyze';
+import { chipFn } from './analyze';
 import type { SourceSpot } from './types';
 
 export type TemplateId = 'ld-logic' | 'ld-guided' | 'e1-bjt' | 'notes';
@@ -152,7 +152,6 @@ function proposeLd(a: Analysis): DraftSpec {
       src: c.src,
     });
   });
-  const chipOf = (text: string): number => a.chips.findIndex((c) => c.value.text === text || c.value.type === chipType(text));
   const gateChipIn = (t: string): number => {
     const named = a.chips.findIndex((c) => c.value.fn && t.includes(c.value.text));
     return named >= 0 ? named : a.chips.findIndex((c) => c.value.fn);

@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { useStore } from '../store';
 import { t, tr } from '../../i18n/i18n';
 import { BOARDS, BoardDef, HoleDef, holeIndex, MODULES } from '../../bench/boards';
-import { benchToCircuit, BenchDoc, BenchPart, picoHoles, terminalsOf } from '../../bench/benchdoc';
+import { benchToCircuit, BenchPart, picoHoles, terminalsOf } from '../../bench/benchdoc';
 import { COMPONENT_BY_TYPE, defaultParams } from '../../catalog/components';
 import { parseEng } from '../../core/units';
 import * as B from './benchEdit';
@@ -78,7 +78,7 @@ function textCanvas(text: string, px: number, color = '#111', bg: string | null 
   return cv;
 }
 
-function sprite(c: Ctx, bin: Array<{ dispose(): void }>, text: string, at: V3, heightMm: number, color = '#111', bg: string | null = 'rgba(255,255,255,0.85)'): THREE.Sprite {
+function sprite(bin: Array<{ dispose(): void }>, text: string, at: V3, heightMm: number, color = '#111', bg: string | null = 'rgba(255,255,255,0.85)'): THREE.Sprite {
   const cv = textCanvas(text, 48, color, bg, true);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -241,11 +241,11 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
         tab.position.copy(lift(ctr, 2.4)).addScaledVector(dir, 2.75);
         tab.rotation.y = Math.atan2(-dir.z, dir.x);
         add(tab);
-        add(sprite(c, bin, 'K', lift(K, 1.2).addScaledVector(dir, 1.6), 1.6, '#111', null));
+        add(sprite(bin, 'K', lift(K, 1.2).addScaledVector(dir, 1.6), 1.6, '#111', null));
       }
       if (P['A']) {
         const dirA = new THREE.Vector3(P['A'].x - ctr.x, 0, P['A'].z - ctr.z).normalize();
-        add(sprite(c, bin, 'A', lift(P['A'], 1.2).addScaledVector(dirA, 1.6), 1.6, '#111', null));
+        add(sprite(bin, 'A', lift(P['A'], 1.2).addScaledVector(dirA, 1.6), 1.6, '#111', null));
       }
       const hm = new THREE.SpriteMaterial({ map: state.halo, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
       bin.push(hm);
@@ -282,9 +282,9 @@ function buildPart(c: Ctx, bin: Array<{ dispose(): void }>, part: BenchPart, P: 
       add(f);
       for (const [pin, p] of Object.entries(P)) {
         add(cylBetween(p, lift(p, 2.2), 0.22, leadM, bin));
-        add(sprite(c, bin, pin, lift(p, 1.2).add(new THREE.Vector3(-axis.z, 0, axis.x).multiplyScalar(-1.8)), 1.5, '#111', null));
+        add(sprite(bin, pin, lift(p, 1.2).add(new THREE.Vector3(-axis.z, 0, axis.x).multiplyScalar(-1.8)), 1.5, '#111', null));
       }
-      add(sprite(c, bin, String(params.model ?? pkg.label), lift(ctr, 7.8), 1.6, '#fff', 'rgba(20,20,20,0.7)'));
+      add(sprite(bin, String(params.model ?? pkg.label), lift(ctr, 7.8), 1.6, '#fff', 'rgba(20,20,20,0.7)'));
       break;
     }
     case 'pot': {
@@ -744,7 +744,7 @@ export default function Bench3D() {
       const z1 = board.h + 40;
       c.stat.add(contactShadow(bin, x1 - x0, z1 - z0, new THREE.Vector3((x0 + x1) / 2, tableY + 0.05, (z0 + z1) / 2), 0.6, 18));
       c.stat.add(workstation(bin, M, x0, x1, z0, z1, 62, board));
-      c.stat.add(sprite(c, bin, 'NI ELVIS II+', new THREE.Vector3((x0 + x1) / 2, DECK_TOP + 4, z1 - 8), 6, '#e9eef3', 'rgba(37,48,60,0.95)'));
+      c.stat.add(sprite(bin, 'NI ELVIS II+', new THREE.Vector3((x0 + x1) / 2, DECK_TOP + 4, z1 - 8), 6, '#e9eef3', 'rgba(37,48,60,0.95)'));
       // prototyping-board power switch and workstation power switch (clickable)
       const sw = (id: string, label: string, at: V3, on: boolean) => {
         const bg = new THREE.BoxGeometry(7, 3, 10);
@@ -760,7 +760,7 @@ export default function Bench3D() {
         const led = new THREE.Mesh(lg, mat(c, on ? '#66ff66' : '#2c3a2c', { emissive: on ? '#33ff33' : '#000000', ei: on ? 1.2 : 0 }));
         led.position.set(at.x, at.y + 1.2, at.z - 7.5);
         c.stat.add(base, rocker, led);
-        c.stat.add(sprite(c, bin, label, new THREE.Vector3(at.x, at.y + 7, at.z + 8.5), 3, '#111'));
+        c.stat.add(sprite(bin, label, new THREE.Vector3(at.x, at.y + 7, at.z + 8.5), 3, '#111'));
       };
       sw('power.board', locale === 'mk' ? 'Напојување на плочата' : 'Board power', new THREE.Vector3(board.w + 16, DECK_TOP + 1.5, board.h - 22), bench!.power.board);
       sw('power.workstation', locale === 'mk' ? 'Работна станица' : 'Workstation', new THREE.Vector3(board.w + 16, DECK_TOP + 1.5, board.h + 18), bench!.power.workstation);
@@ -776,7 +776,7 @@ export default function Bench3D() {
         j.userData.control = `cable.${id}`;
         c.stat.add(j);
         const to = bench!.cables.find((x) => x.from === id)?.to;
-        c.stat.add(sprite(c, bin, `${label}${to ? ` → ${to}` : ''}`, new THREE.Vector3(-30, DECK_TOP + 8, z + 5), 2.6, '#111'));
+        c.stat.add(sprite(bin, `${label}${to ? ` → ${to}` : ''}`, new THREE.Vector3(-30, DECK_TOP + 8, z + 5), 2.6, '#111'));
       }
     } else {
       // a stand-alone breadboard on the table: its soft shadow; the instruments' jacks on a terminal strip beside it
@@ -809,7 +809,7 @@ export default function Bench3D() {
       const m2 = new THREE.Mesh(g2, mat(c, '#d8d8d8', { metal: 0.8, rough: 0.3 }));
       m2.position.set(tm.x, DECK_TOP + 2.1, tm.y);
       c.stat.add(m1, m2);
-      c.stat.add(sprite(c, bin, tm.label, new THREE.Vector3(tm.x - 9, DECK_TOP + 5, tm.y), 2.4, '#111'));
+      c.stat.add(sprite(bin, tm.label, new THREE.Vector3(tm.x - 9, DECK_TOP + 5, tm.y), 2.4, '#111'));
     }
     resetViewIfFirst();
     requestRender();
@@ -861,7 +861,7 @@ export default function Bench3D() {
       }
       const pts = Object.values(P);
       const ctr = pts.reduce((s, q) => s.add(q), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-      c.dyn.add(sprite(c, bin, p.ref, new THREE.Vector3(ctr.x, ctr.y + 10, ctr.z), 2.2, '#0d3b66'));
+      c.dyn.add(sprite(bin, p.ref, new THREE.Vector3(ctr.x, ctr.y + 10, ctr.z), 2.2, '#0d3b66'));
     }
     for (const w of bench.wires) {
       const a = P3(w.a);

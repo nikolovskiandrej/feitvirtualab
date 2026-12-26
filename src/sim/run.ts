@@ -327,7 +327,7 @@ export function runAnalysis(req: AnalysisRequest): AnalysisResult {
       return tranFrom(req, b, r, t0, from);
     }
     case 'ac': {
-      const freqs = freqList(s.ac.fstart, s.ac.fstop, Math.min(2001, Math.max(2, s.ac.points)), s.ac.scale);
+      const freqs = freqList(s.ac.fstart, s.ac.fstop, Math.min(MAX_SWEEP_POINTS, Math.max(2, s.ac.points)), s.ac.scale);
       const r = runAc(b.circuit, freqs);
       return { ...base(req, b, t0), kind: 'ac', ok: r.ok, error: r.error, freq: r.freq, re: r.re, im: r.im };
     }
@@ -343,8 +343,11 @@ export function runAnalysis(req: AnalysisRequest): AnalysisResult {
   }
 }
 
+/** the most points a DC or AC sweep computes; the same limit bounds the fields for them (Inspector.tsx) */
+export const MAX_SWEEP_POINTS = 2001;
+
 export function sweepValues(start: number, stop: number, points: number): number[] {
-  const n = Math.min(1001, Math.max(2, Math.round(points)));
+  const n = Math.min(MAX_SWEEP_POINTS, Math.max(2, Math.round(points)));
   return Array.from({ length: n }, (_, k) => start + ((stop - start) * k) / (n - 1));
 }
 

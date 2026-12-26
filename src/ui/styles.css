@@ -69,39 +69,6 @@
 /* work surfaces: the schematic and board canvases, plots and their read-outs keep the light drawing palette */
 .canvas-wrap,
 .plot,
-.light-surface {
-  --text: #1b2430;
-  --muted: #59616c;
-  --faint: #6b727c;
-  --panel: #fffefb;
-  --panel2: #f3f1ec;
-  --panel3: #ebe8e1;
-  --line: #d8d3c9;
-  --line2: #e8e4dc;
-  --line-strong: #aeb6c0;
-  --accent: #0b5cad;
-  --accent-hover: #094b8e;
-  --accent-press: #083f78;
-  --accent-ink: #ffffff;
-  --accent-fg: #0b5cad;
-  --accent-soft: #e2ecf6;
-  --ok: #17703a;
-  --ok-soft: #e4f4e8;
-  --bad: #b3261e;
-  --bad-soft: #fbe9e7;
-  --warn: #7f5300;
-  --warn-soft: #fff3d1;
-  --focus: #1a73e8;
-  --field: #ffffff;
-  --ok-line: #9dd0ad;
-  --bad-line: #e3b4ae;
-  --warn-line: #e6c46a;
-  --info-soft: #e8ebf8;
-  --info: #3c4f9a;
-  color-scheme: light;
-  color: var(--text);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -2027,45 +1994,8 @@ table.selftest td.small {
   padding-top: 18px;
   padding-bottom: 24px;
 }
-.home-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-.home-head h1 {
-  margin-top: 0;
-}
 .home section {
   margin: 18px 0;
-}
-.start-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-.startcard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  text-align: left;
-  padding: 12px 14px;
-  min-height: 92px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  cursor: pointer;
-  position: relative;
-}
-.startcard:hover {
-  border-color: var(--accent);
-  box-shadow: 0 2px 8px rgba(11, 92, 173, 0.08);
-}
-.startcard b {
-  font-size: 15px;
 }
 .import-preview {
   background: var(--panel);
@@ -2650,18 +2580,6 @@ table.truth .tx .katex,
 }
 
 /* the import card is one big file button: the native “Choose file” control is invisible but covers the card */
-.startcard.file input[type='file'] {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-  width: 100%;
-}
-.startcard.file:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
 /* the top HUD of the board leaves room for the cable panel on the right and wraps instead of running under it */
 .canvas-hud.top {
   max-width: calc(100% - 190px);

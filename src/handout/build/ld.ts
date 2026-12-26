@@ -162,7 +162,7 @@ export function buildLd(spec: DraftSpec, fileName: string): Blueprint {
       const holeA = h.nearPin(site, sp.n, slot.a);
       const holeB = two ? h.nearPin(site, sp.n, slot.b!) : '';
       const busRow = (n: number) => Number(/\d+$/.exec(dipHole(site, sp.n, n))![0]);
-      const level = (hole: string, n: number, bit: number) => `BUS${busBeside(site, sp.n, n)}:${bit ? 0 : 1}:${busRow(n)}`;
+      const level = (n: number, bit: number) => `BUS${busBeside(site, sp.n, n)}:${bit ? 0 : 1}:${busRow(n)}`;
       const ins: Array<{ name: string; hole: string; pinNo: number; pinName: string }> = [{ name: 'A', hole: holeA, pinNo: slot.a, pinName: 'A' }];
       if (two) ins.push({ name: 'B', hole: holeB, pinNo: slot.b!, pinName: 'B' });
       const cur = rows[0].slice();
@@ -184,8 +184,8 @@ export function buildLd(spec: DraftSpec, fileName: string): Blueprint {
         rows.forEach((r) => {
           ins.forEach((i, k) => {
             if (cur[k] !== r[k]) {
-              out.push({ op: 'unwire', a: i.hole, b: level(i.hole, i.pinNo, cur[k]) });
-              out.push({ op: 'wire', a: i.hole, b: level(i.hole, i.pinNo, r[k]) });
+              out.push({ op: 'unwire', a: i.hole, b: level(i.pinNo, cur[k]) });
+              out.push({ op: 'wire', a: i.hole, b: level(i.pinNo, r[k]) });
               cur[k] = r[k];
             }
           });
@@ -213,7 +213,7 @@ export function buildLd(spec: DraftSpec, fileName: string): Blueprint {
         text: T(`Изберете една порта. Поврзете ${two ? 'ги двата влеза' : 'го влезот'} според првиот ред од табелата (${ins.map((i, k) => `${i.name} = ${rows[0][k] ? '5 V' : '0 V'}`).join(', ')}).`, `Choose one gate. Connect ${two ? 'both inputs' : 'the input'} as in the first table row (${ins.map((i, k) => `${i.name} = ${rows[0][k] ? '5 V' : '0 V'}`).join(', ')}).`),
         hints: [T(`Порта 1: ${two ? `влезови пин ${slot.a} и ${slot.b}` : `влез пин ${slot.a}`}, излез пин ${slot.y}.`, `Gate 1: ${two ? `inputs pins ${slot.a} and ${slot.b}` : `input pin ${slot.a}`}, output pin ${slot.y}.`)],
         targets: ins.map((i) => ({ role: U, pin: String(i.pinNo) })),
-        demo: ins.map((i, k) => ({ op: 'wire', a: i.hole, b: level(i.hole, i.pinNo, rows[0][k]) }) as Action),
+        demo: ins.map((i, k) => ({ op: 'wire', a: i.hole, b: level(i.pinNo, rows[0][k]) }) as Action),
         check: all(...ins.map((i, k) => (rows[0][k] ? FIVE(pin(U, i.pinName, G)) : conn(pin(U, i.pinName, G), GND)))),
         refs: refsOf(tsrc),
       });
@@ -461,8 +461,6 @@ export function buildLd(spec: DraftSpec, fileName: string): Blueprint {
           refs: refsOf(tsrc),
         });
         didPower = true;
-        const q = spec.fields.filter((f) => f.key.startsWith('q.') && f.key.endsWith('.measure'));
-        void q;
         const qs: string[] = [];
         const shapeQ = `q-${sec}-shape`;
         questions.push(

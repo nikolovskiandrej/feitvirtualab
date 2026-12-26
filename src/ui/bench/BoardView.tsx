@@ -2,14 +2,14 @@
 // simulation with the 3D view; works without WebGL. Holes are hit-tested geometrically (one path draws them all),
 // so the NI board's ~1800 holes stay cheap to render and to pick.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useStore, isStale } from '../store';
+import { useStore } from '../store';
 import { t, tr } from '../../i18n/i18n';
 import { BOARDS, HoleDef, holeIndex, MODULES, PITCH } from '../../bench/boards';
-import { benchToCircuit, BenchDoc, BenchPart, dipHoles, picoHoles, terminalsOf } from '../../bench/benchdoc';
+import { benchToCircuit, BenchDoc, BenchPart, picoHoles, terminalsOf } from '../../bench/benchdoc';
 import { COMPONENT_BY_TYPE, defaultParams } from '../../catalog/components';
-import { parseEng, formatEng } from '../../core/units';
+import { parseEng } from '../../core/units';
 import * as B from './benchEdit';
-import { ledLevel, nodeV, segmentsLit } from '../results';
+import { ledLevel, segmentsLit } from '../results';
 import { PlayChip } from './playback';
 import { lessonTargetsBench } from '../lessons/targets';
 import { benchClick, BenchMessage, benchToolHint, deleteBenchSelection, endpointInfo, placementPreview, toggleSwitch } from './benchActions';
@@ -354,11 +354,9 @@ export function BoardView({ readOnlyBench }: { readOnlyBench?: BenchDoc }) {
   const board = bench ? BOARDS[bench.board] : null;
   const holeMap = useMemo(() => (board ? holeIndex(board) : new Map<string, HoleDef>()), [board]);
   const conv = useMemo(() => (bench ? benchToCircuit(bench) : null), [bench]);
-  const occ = useMemo(() => (bench ? B.occupancy(bench) : new Map<string, string>()), [bench]);
   const terms = board ? terminalsOf(board) : [];
   const res = !readOnly && run.target === 'bench' && run.result?.ok ? run.result : null;
   const playT = useStore((s) => (readOnly ? null : s.playT));
-  const stale = !readOnly && isStale({ run, project });
   const targets = useMemo(() => (lesson && bench && !readOnly ? lessonTargetsBench(bench, lesson).holes : []), [lesson, bench, readOnly]);
 
   // every pickable endpoint: board holes, instrument terminals, off-board module pins

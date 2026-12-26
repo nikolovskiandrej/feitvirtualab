@@ -2,7 +2,7 @@
 // circuit, never copied from the program.
 import { describe, it, expect } from 'vitest';
 import { ac, docFrom, expectNear, op, PartSpec, phasor, tran } from './helpers';
-import { runAnalysis, OpRes, TranRes } from '../../src/sim/run';
+import { MAX_SWEEP_POINTS, runAnalysis, OpRes, sweepValues, TranRes } from '../../src/sim/run';
 import { DigitalSim } from '../../src/logic/digisim';
 import { diagnose } from '../../src/diag/diagnose';
 import { CHIP_BY_ID, ChipIO } from '../../src/catalog/chips';
@@ -241,5 +241,16 @@ describe('overloads reach the diagnosis', () => {
   it('an unpowered IC is also reported while a generator runs', () => {
     const f = codes([{ type: 'vsrc', ref: 'VS', params: { shape: 'square', amp: '2.5', offset: '2.5', freq: '1k' }, pins: { '+': 'ck', '-': '0' } }, { type: 'ic.74LS04', ref: 'U1', pins: { '7': '0', '1': 'ck', '2': 'y' } }, R('R1', '1k', 'y', '0')], 'tran');
     expect(f.some((x) => x.code === 'IC_NO_SUPPLY')).toBe(true);
+  });
+});
+
+describe('DC sweep points', () => {
+  it('computes as many points as the analysis form accepts (2001), evenly spaced and with both ends', () => {
+    const x = sweepValues(0, 10, 2001);
+    expect(x).toHaveLength(2001);
+    expect(x[0]).toBe(0);
+    expect(x[2000]).toBe(10);
+    expect(x[1]).toBeCloseTo(0.005, 12);
+    expect(sweepValues(0, 1, 50000)).toHaveLength(MAX_SWEEP_POINTS);
   });
 });

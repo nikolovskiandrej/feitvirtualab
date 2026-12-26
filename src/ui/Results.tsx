@@ -230,19 +230,13 @@ function LogicTraces({ res, doc }: { res: DigitalRes; doc: CircuitDoc }) {
           const tr0 = res.traces[l.net] ?? [];
           const y0 = i * lh + 6;
           let d = '';
-          let lastX = 90;
-          let lastY = y0 + 16;
           tr0.forEach(([tp, v], k) => {
             const x = X(tp);
             const y = v === 1 ? y0 + 2 : v === 0 ? y0 + 16 : y0 + 9;
             if (k === 0) d += `M${x} ${y}`;
             else d += `H${x}V${y}`;
-            lastX = x;
-            lastY = y;
           });
           d += `H${W - 10}`;
-          void lastX;
-          void lastY;
           return (
             <g key={l.name + i}>
               <text x={4} y={y0 + 13} fontSize={11} fill="var(--ink)">

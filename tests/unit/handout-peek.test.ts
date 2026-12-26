@@ -2,7 +2,7 @@ import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { runAnalysis } from '../../src/sim/run';
 import { analyse } from '../../src/handout/analyze';
-import { proposeSpec, setField } from '../../src/handout/spec';
+import { proposeSpec } from '../../src/handout/spec';
 import { buildBlueprint } from '../../src/handout/build';
 import { calibrate } from '../../src/handout/calibrate';
 import { selfTest } from '../../src/lessons/selftest';

@@ -79,7 +79,6 @@ function access(res: AnyRes, pn: Record<string, Record<string, string>>, period?
   if (res.kind === 'tran') {
     const t = res.time;
     const t0 = res.t0;
-    const t1 = t[t.length - 1];
     const diff = (a: string, b: string): Float64Array | null => {
       const va = res.v[a];
       const vb = res.v[b];
