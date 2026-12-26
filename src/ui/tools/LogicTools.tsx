@@ -11,6 +11,10 @@ type Cell = 0 | 1 | 2; // 2 = don't care
 
 const GROUP_COLORS = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#3949ab'];
 
+/** longer NAND-only / NOR-only forms (in symbols) are not written out */
+const MAX_WRITTEN = 1000;
+const tooMany = (l: Locale) => (l === 'mk' ? `Табелата на вистинитост прима најмногу ${L.MAX_TT_VARS} променливи.` : `The truth table takes at most ${L.MAX_TT_VARS} variables.`);
+
 /** a Boolean expression typeset with the app's shared KaTeX renderer */
 function Tex({ src }: { src: string }) {
   return (
@@ -31,7 +35,7 @@ function tryParse(src: string): { e: L.Expr | null; err: string | null } {
 
 function TruthTable({ e, locale }: { e: L.Expr; locale: Locale }) {
   const vars = L.variables(e);
-  if (vars.length > L.MAX_TT_VARS) return <p className="err">{locale === 'mk' ? `Најмногу ${L.MAX_TT_VARS} променливи.` : `At most ${L.MAX_TT_VARS} variables.`}</p>;
+  if (vars.length > L.MAX_TT_VARS) return <p className="err">{tooMany(locale)}</p>;
   const tt = L.truthTable(e, vars);
   return (
     <div className="scroll-y" style={{ maxHeight: 320 }}>
@@ -77,14 +81,17 @@ function KMap({ locale }: { locale: Locale }) {
   const dcs = [...Array(N).keys()].filter((m) => cells[m] === 2);
   const r = useMemo(() => L.minimize(vars, ones, dcs, kind), [n, cells, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const sol = r.solutions[0] ?? [];
+  const [fillErr, setFillErr] = useState<string | null>(null);
   const fill = () => {
     const p = tryParse(from);
+    setFillErr(p.err);
     if (!p.e) return;
-    const vs = L.variables(p.e);
-    if (vs.some((v) => !vars.includes(v))) return;
+    const other = L.variables(p.e).filter((v) => !vars.includes(v));
+    if (other.length) return setFillErr(locale === 'mk' ? `Мапата има променливи ${vars.join(', ')}; изразот користи и ${other.join(', ')}.` : `The map has the variables ${vars.join(', ')}; the expression also uses ${other.join(', ')}.`);
     const ms = new Set(L.minterms(p.e, vars));
     setCells(Array.from({ length: 16 }, (_, m) => (m < N && ms.has(m) ? 1 : 0)));
   };
+  const cycle = (m: number) => setCells((cs) => cs.map((x, i) => (i === m ? (((x + 1) % 3) as Cell) : x)));
   const cw = 54;
   const ch = 40;
   const ox = 70;
@@ -116,6 +123,11 @@ function KMap({ locale }: { locale: Locale }) {
         <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="A'B + CD" className="mono" aria-label={locale === 'mk' ? 'Израз за пополнување' : 'Expression to fill'} />
         <button onClick={fill}>{locale === 'mk' ? 'Пополни од изразот' : 'Fill from expression'}</button>
       </div>
+      {fillErr ? (
+        <p className="err" role="alert">
+          {fillErr}
+        </p>
+      ) : null}
       <p className="muted small">{locale === 'mk' ? 'Кликнете ќелија: 0 → 1 → X (небитно) → 0.' : 'Click a cell: 0 → 1 → X (don’t care) → 0.'}</p>
       <svg width={ox + layout.cols * cw + 10} height={oy + layout.rows * ch + 10} className="kmap" data-testid="kmap">
         <text x={ox - 8} y={oy - 26} textAnchor="end" className="kv">
@@ -136,7 +148,19 @@ function KMap({ locale }: { locale: Locale }) {
             const m = layout.cell(rr, c);
             const v = cells[m];
             return (
-              <g key={`${rr}-${c}`} onClick={() => setCells((cs) => cs.map((x, i) => (i === m ? (((x + 1) % 3) as Cell) : x)))} className="kcell" role="button" aria-label={`m${m} = ${v === 2 ? 'X' : v}`}>
+              <g
+                key={`${rr}-${c}`}
+                onClick={() => cycle(m)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  cycle(m);
+                }}
+                className="kcell"
+                role="button"
+                tabIndex={0}
+                aria-label={`m${m} = ${v === 2 ? 'X' : v}`}
+              >
                 <rect x={ox + c * cw} y={oy + rr * ch} width={cw} height={ch} />
                 <text x={ox + c * cw + cw / 2} y={oy + rr * ch + ch / 2 + 6} textAnchor="middle" className={`kval v${v}`}>
                   {v === 2 ? 'X' : v}
@@ -183,7 +207,20 @@ export default function LogicTools() {
   const nnf = p.e ? L.pushNegations(p.e, steps) : null;
   const nand = p.e ? L.toNandOnly(p.e) : null;
   const nor = p.e ? L.toNorOnly(p.e) : null;
-  const eq = p.e && p2.e ? L.equivalent(p.e, p2.e) : null;
+  // comparisons go through every row of the truth table, and a NAND-only form of a long XOR has millions of gates:
+  // beyond these limits the page says so instead of computing
+  const rows = (...es: L.Expr[]) => new Set(es.flatMap((e) => L.variables(e))).size <= L.MAX_TT_VARS;
+  const eq = p.e && p2.e && rows(p.e, p2.e) ? L.equivalent(p.e, p2.e) : null;
+  const only = (name: string, e: L.Expr, f: L.Expr) =>
+    L.writtenSize(f) > MAX_WRITTEN ? (
+      <p>
+        {name}: <span className="muted">{locale === 'mk' ? 'записот е предолг за приказ' : 'too long to write out'}</span>
+      </p>
+    ) : (
+      <p>
+        {name}: <Tex src={L.toLatex(f)} /> <span className="muted small">({count(f)})</span> {rows(e) ? (L.equivalent(e, f).equal ? '✓' : '✗') : ''}
+      </p>
+    );
   const count = (e: L.Expr) =>
     Object.entries(L.gateCount(e))
       .map(([k, v]) => `${v}× ${k.toUpperCase()}`)
@@ -232,12 +269,8 @@ export default function LogicTools() {
       {p.e && nand && nor ? (
         <section className="tool-card">
           <h3>{locale === 'mk' ? 'Само NAND / само NOR' : 'NAND-only / NOR-only'}</h3>
-          <p>
-            NAND: <Tex src={L.toLatex(nand)} /> <span className="muted small">({count(nand)})</span> {L.equivalent(p.e, nand).equal ? '✓' : '✗'}
-          </p>
-          <p>
-            NOR: <Tex src={L.toLatex(nor)} /> <span className="muted small">({count(nor)})</span> {L.equivalent(p.e, nor).equal ? '✓' : '✗'}
-          </p>
+          {only('NAND', p.e, nand)}
+          {only('NOR', p.e, nor)}
           <p className="muted small">{locale === 'mk' ? '✓ = проверено на сите редови од табелата на вистинитост.' : '✓ = verified on every truth-table row.'}</p>
         </section>
       ) : null}
@@ -245,6 +278,7 @@ export default function LogicTools() {
         <h3>{locale === 'mk' ? 'Еквивалентност на два израза' : 'Equivalence of two expressions'}</h3>
         <input className="mono wide" value={src2} onChange={(e) => setSrc2(e.target.value)} aria-label={locale === 'mk' ? 'Втор израз' : 'Second expression'} data-testid="lt-expr2" spellCheck={false} />
         {p2.err ? <p className="err">{p2.err}</p> : null}
+        {p.e && p2.e && !eq ? <p className="err">{tooMany(locale)}</p> : null}
         {eq ? (
           <p className={eq.equal ? 'ok' : 'err'} data-testid="lt-equiv">
             {eq.equal

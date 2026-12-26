@@ -273,7 +273,8 @@ export default function Review() {
     await putExercise(ex);
     for (const a of await listAttachments(ex.id).catch(() => [])) await deleteAttachment(a.id);
     await putAttachment({ id: newId('att'), exerciseId: ex.id, name: draft.name, type: 'application/pdf', size: draft.size, data: draft.pdf, addedAt: new Date().toISOString() });
-    const d = { ...draft, exerciseId: ex.id, updatedAt: new Date().toISOString() };
+    // what was edited while the lab was being built stays in the draft
+    const d = { ...(latest.current ?? draft), exerciseId: ex.id, updatedAt: new Date().toISOString() };
     latest.current = d;
     setDraft(d);
     await putDraft(d);

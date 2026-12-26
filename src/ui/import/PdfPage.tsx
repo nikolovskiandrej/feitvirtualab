@@ -4,16 +4,30 @@ import { useEffect, useRef, useState } from 'react';
 import type { OpenPdf } from '../../handout/browser';
 import type { PageRect } from '../../handout/types';
 
-const cache = new WeakMap<Blob, Promise<OpenPdf>>();
+interface Held {
+  open: Promise<OpenPdf>;
+  users: number;
+}
+const held = new Map<Blob, Held>();
 
-export function openBlob(blob: Blob): Promise<OpenPdf> {
-  let p = cache.get(blob);
-  if (!p) {
-    p = blob.arrayBuffer().then(async (b) => (await import('../../handout/browser')).openForPreview(new Uint8Array(b)));
-    cache.set(blob, p);
-    p.catch(() => cache.delete(blob));
+/** the opened document, shared by the pages shown from it; every user calls release() once */
+function hold(blob: Blob): Promise<OpenPdf> {
+  let h = held.get(blob);
+  if (!h) {
+    h = { users: 0, open: blob.arrayBuffer().then(async (b) => (await import('../../handout/browser')).openForPreview(new Uint8Array(b))) };
+    h.open.catch(() => held.delete(blob));
+    held.set(blob, h);
   }
-  return p;
+  h.users++;
+  return h.open;
+}
+
+/** the last user closes the document: each one keeps a worker thread and the whole file in memory */
+function release(blob: Blob): void {
+  const h = held.get(blob);
+  if (!h || --h.users > 0) return;
+  held.delete(blob);
+  void h.open.then((o) => o.close()).catch(() => undefined);
 }
 
 export function PdfPage({ pdf, page, rect, label, onPages }: { pdf: Blob; page: number; rect?: PageRect | null; label: string; onPages?: (n: number) => void }) {
@@ -32,13 +46,24 @@ export function PdfPage({ pdf, page, rect, label, onPages }: { pdf: Blob; page: 
     return () => ro.disconnect();
   }, []);
 
+  const file = useRef<Promise<OpenPdf> | null>(null);
   useEffect(() => {
-    if (!width || !canvas.current) return;
+    file.current = hold(pdf);
+    return () => {
+      file.current = null;
+      release(pdf);
+    };
+  }, [pdf]);
+
+  useEffect(() => {
+    if (!width || !canvas.current || !file.current) return;
+    const opened = file.current;
     const c = new AbortController();
     setReady(false);
     void (async () => {
       try {
-        const doc = (await openBlob(pdf)).doc;
+        const doc = (await opened).doc;
+        if (c.signal.aborted) return;
         onPages?.(doc.numPages);
         const pg = await doc.getPage(Math.max(1, Math.min(doc.numPages, page)));
         const base = pg.getViewport({ scale: 1 });

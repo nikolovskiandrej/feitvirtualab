@@ -703,6 +703,17 @@ export function cancelDoubleNot(e: Expr): Expr {
 }
 
 /** count gates by type (for comparing implementations) */
+/** operators, variables and constants of an expression as written out. Shared parts (an XOR made of NAND gates uses its
+ *  inputs twice) count every time they are printed, but are visited once, so this is quick where printing would not be. */
+export function writtenSize(e: Expr, seen = new Map<Expr, number>()): number {
+  const known = seen.get(e);
+  if (known !== undefined) return known;
+  const sub = 'xs' in e ? e.xs : 'b' in e ? [e.a, e.b] : 'a' in e ? [e.a] : [];
+  const n = 1 + sub.reduce((t, x) => t + writtenSize(x, seen), 0);
+  seen.set(e, n);
+  return n;
+}
+
 export function gateCount(e: Expr, acc: Record<string, number> = {}): Record<string, number> {
   switch (e.k) {
     case 'not':

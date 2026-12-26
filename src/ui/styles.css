@@ -2236,6 +2236,13 @@ table.selftest td.small {
 .kmap td {
   padding: 0;
 }
+.kcell:focus-visible {
+  outline: none;
+}
+.kcell:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
 .kcell {
   position: relative;
   width: 48px;

@@ -57,15 +57,27 @@ export async function stopOcr(): Promise<void> {
   if (w) await (await w).terminate().catch(() => undefined);
 }
 
+/** settles as `p`, or with null as soon as the signal aborts: a terminated worker never answers what it was asked */
+function unlessAborted<V>(p: Promise<V>, signal?: AbortSignal): Promise<V | null> {
+  if (!signal) return p;
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(null);
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 /** recognise one page; items are in PDF units (points), like the text layer */
 export async function ocrPage(page: PdfPage, signal?: AbortSignal): Promise<OcrResult | null> {
   const canvas = await renderPage(page, OCR_SCALE, undefined, signal);
   if (signal?.aborted) return null;
-  const w = await worker();
   const onAbort = () => void stopOcr();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const r = await w.recognize(canvas, {}, { blocks: true, text: false, hocr: false, tsv: false });
+    const w = await unlessAborted(worker(), signal);
+    const r = w && (await unlessAborted(w.recognize(canvas, {}, { blocks: true, text: false, hocr: false, tsv: false }), signal));
+    if (!r) return null;
     const items: PdfItem[] = [];
     for (const b of r.data.blocks ?? [])
       for (const p of b.paragraphs)

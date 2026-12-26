@@ -119,3 +119,29 @@ test('J14c — a scanned handout: local OCR (cancel, retry), every recognised va
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
+
+test('J14d — OCR cancelled in the middle of a page gives the picker back; a closed review keeps no PDF open', async ({ page }) => {
+  test.setTimeout(200_000);
+  const w = watchPage(page);
+  await openHome(page);
+  const card = page.getByTestId('pdf-import');
+  await page.getByTestId('pdf-input').setInputFiles(`${FIX}/e1-scanned.pdf`);
+  await expect(page.getByTestId('pdf-stage')).toHaveAttribute('data-stage', 'ocr', { timeout: 60_000 });
+  // the recogniser is at work once its worker has loaded the language models
+  await expect.poll(() => page.workers().some((x) => x.url().includes('/ocr/'))).toBe(true);
+  await page.waitForTimeout(1200);
+  await page.getByTestId('pdf-cancel').click();
+  await expect(card).toHaveAttribute('data-phase', 'idle', { timeout: 3000 });
+  await expect(page.getByTestId('pdf-input')).toBeEnabled();
+
+  await importPdf(page, `${FIX}/ld-variant.pdf`);
+  await openFromReview(page);
+  for (let k = 0; k < 3; k++) {
+    await page.getByTestId('nav-home').click();
+    await expect(page.getByTestId('home')).toBeVisible();
+    await expect.poll(() => page.workers().filter((x) => x.url().includes('pdf.worker')).length).toBe(0);
+    await page.getByTestId('draft-item').getByRole('button').first().click();
+    await expect(page.getByTestId('pdf-page')).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
+  }
+  expect(w.errors).toEqual([]);
+});

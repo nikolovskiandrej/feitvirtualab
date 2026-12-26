@@ -36,7 +36,7 @@ export default function Uncertainty() {
   const [rows, setRows] = useState<BRow[]>([]);
   const readings = text
     .split(/[\s;]+/)
-    .map((x) => x.trim())
+    .map((x) => x.replace(/,$/, ''))
     .filter(Boolean)
     .map(num);
   const bad = readings.filter((x) => !Number.isFinite(x)).length;
@@ -184,6 +184,11 @@ export default function Uncertainty() {
             <Rich text={`${fmt(Uexp, locale)} ${unit}`} />
           </dd>
         </dl>
+        {comps.some((c) => !Number.isFinite(c.u)) ? (
+          <p className="err" role="status" data-testid="unc-skipped">
+            {locale === 'mk' ? 'Компонента од тип Б без пресметана вредност (—) не е вклучена во резултатот. Проверете го внесот.' : 'A type B component without a computed value (—) is not included in the result. Check its input.'}
+          </p>
+        ) : null}
         {out ? (
           <p className="big" data-testid="unc-final">
             <Rich text={`x = (${locale === 'mk' ? out.value.replace('.', ',') : out.value} ± ${locale === 'mk' ? out.U.replace('.', ',') : out.U}) ${unit}, k = ${fmt(k, locale, 3)}`} />
