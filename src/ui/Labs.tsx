@@ -44,10 +44,10 @@ export function LessonCard({ ex, metas, custom }: { ex: Exercise; metas: Project
           <Rich text={tr(ex.summary, locale)} />
         </p>
         <div className="badges">
-          <span className={`badge ${ex.sourceBacked ? 'src' : 'orig'}`}>{ex.sourceBacked ? t('sourceBacked') : locale === 'mk' ? 'оригинална вежба' : 'original lab'}</span>
+          <span className="badge">{ex.sourceBacked ? t('sourceBacked') : locale === 'mk' ? 'оригинална вежба' : 'original lab'}</span>
           {custom ? <span className="badge">{locale === 'mk' ? 'увезена' : 'imported'}</span> : null}
           <span className="badge">{ex.workspace === 'bench' ? tr(BOARDS[ex.board ?? 'ni-elvis-2plus'].title, locale) : locale === 'mk' ? '2D шема' : '2D schematic'}</span>
-          {ex.minutes ? <span className="badge">~{ex.minutes} min</span> : null}
+          {ex.minutes ? <span className="badge">~{ex.minutes} {locale === 'mk' ? 'мин' : 'min'}</span> : null}
         </div>
       </div>
       <div className="lprog" aria-label={locale === 'mk' ? 'напредок' : 'progress'}>
@@ -68,7 +68,7 @@ export function LessonCard({ ex, metas, custom }: { ex: Exercise; metas: Project
             {t('resume')}
           </button>
         ) : null}
-        <button className={latest ? '' : 'primary'} onClick={() => S().startLesson(ex, 'practice')} data-testid={`practice-${ex.id}`}>
+        <button onClick={() => S().startLesson(ex, 'practice')} data-testid={`practice-${ex.id}`}>
           {t('modePractice')}
         </button>
         <button onClick={() => S().startLesson(ex, 'demo')} data-testid={`demo-${ex.id}`}>

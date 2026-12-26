@@ -137,7 +137,6 @@ export function PdfImport({ onDone }: { onDone?: () => void }) {
             </div>
           </details>
           <p className="muted small local-note">
-            <span aria-hidden="true">🔒 </span>
             {mk
               ? `Упатството само се чита и се обработува во овој прелистувач — не се менува и не се испраќа никаде. До ${MAX_PDF_BYTES / 1024 / 1024} MiB и ${MAX_PAGES} страници.`
               : `The handout is only read and processed in this browser — it is not changed or sent anywhere. Up to ${MAX_PDF_BYTES / 1024 / 1024} MiB and ${MAX_PAGES} pages.`}

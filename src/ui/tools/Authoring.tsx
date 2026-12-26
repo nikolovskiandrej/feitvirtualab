@@ -5,7 +5,7 @@
 // Attached documents are never interpreted as circuits: optional extraction only splits numbered text into steps.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, lessonWorker } from '../store';
-import { tr, SUBJECT_TITLES } from '../../i18n/i18n';
+import { dateText, tr, SUBJECT_TITLES } from '../../i18n/i18n';
 import { EXERCISE_FORMAT, EXERCISE_VERSION, Exercise, Step, Question, Check, Endpoint, StepKind, validateExercise, RoleSpec, InventoryItem } from '../../lessons/schema';
 import { COMPONENTS } from '../../catalog/components';
 import { FORMULAS } from '../../learn/formulas';
@@ -491,7 +491,7 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
   const addPaste = async () => {
     if (!paste.trim()) return;
     const blob = new Blob([paste.slice(0, 200000)], { type: 'text/plain' });
-    await putAttachment({ id: newId('att'), exerciseId: ex.id, name: `${locale === 'mk' ? 'залепен текст' : 'pasted text'} ${new Date().toLocaleString()}.txt`, type: 'text/plain', size: blob.size, data: blob, addedAt: new Date().toISOString() });
+    await putAttachment({ id: newId('att'), exerciseId: ex.id, name: `${locale === 'mk' ? 'залепен текст' : 'pasted text'} ${dateText(Date.now(), locale)}.txt`, type: 'text/plain', size: blob.size, data: blob, addedAt: new Date().toISOString() });
     setPaste('');
     void refresh();
   };

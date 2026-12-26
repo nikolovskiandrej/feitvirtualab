@@ -200,3 +200,16 @@ export const SUBJECT_TITLES: Record<string, Tr> = {
   DIE: { mk: 'Дигитална и индустриска електроника', en: 'Digital and Industrial Electronics' },
   E2: { mk: 'Електроника 2 (додаток)', en: 'Electronics 2 (add-on)' },
 };
+
+const MONTHS = ['јан.', 'фев.', 'мар.', 'апр.', 'мај', 'јуни', 'јули', 'авг.', 'септ.', 'окт.', 'ноем.', 'дек.'];
+
+/** a date and time for reading: „26 дек. 12:42“, with the year when it is not the current one. Written out here because
+ *  browsers without Macedonian month names print “M12 26”. */
+export function dateText(iso: string | number, locale: Locale, now = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const two = (n: number) => String(n).padStart(2, '0');
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const month = locale === 'mk' ? MONTHS[d.getMonth()] : d.toLocaleString('en-GB', { month: 'short' });
+  return `${d.getDate()} ${month}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`} ${time}`;
+}

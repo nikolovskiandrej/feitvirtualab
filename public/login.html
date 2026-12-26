@@ -51,9 +51,20 @@
         </form>
         <footer class="foot">
           <span data-i18n="private">Приватен пристап · ФЕИТ Скопје</span>
-          <button type="button" class="lang" id="lang" lang="en" aria-label="English">EN</button>
+          <button type="button" class="settings-open" id="settings-open" aria-haspopup="dialog" data-i18n="settings">Поставки</button>
         </footer>
       </section>
+      <dialog class="settings" id="settings" aria-labelledby="settings-title">
+        <form method="dialog">
+          <h2 id="settings-title" data-i18n="settings">Поставки</h2>
+          <fieldset>
+            <legend data-i18n="language">Јазик</legend>
+            <label lang="mk"><input type="radio" name="locale" value="mk" checked /> Македонски</label>
+            <label lang="en"><input type="radio" name="locale" value="en" /> English</label>
+          </fieldset>
+          <button class="settings-close" data-i18n="close">Затвори</button>
+        </form>
+      </dialog>
     </main>
     <script src="/auth/login.js" defer></script>
   </body>

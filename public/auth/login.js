@@ -22,8 +22,9 @@
       network: 'Серверот не одговара. Проверете ја врската и обидете се повторно.',
       out: 'Се одјавивте.',
       expired: 'Сесијата истече. Најавете се повторно.',
-      lang: 'EN',
-      langLabel: 'English',
+      settings: 'Поставки',
+      language: 'Јазик',
+      close: 'Затвори',
     },
     en: {
       title: 'Sign in — Virtual Lab',
@@ -44,8 +45,9 @@
       network: 'The server does not respond. Check the connection and try again.',
       out: 'You have signed out.',
       expired: 'The session has ended. Please sign in again.',
-      lang: 'MK',
-      langLabel: 'Македонски',
+      settings: 'Settings',
+      language: 'Language',
+      close: 'Close',
     },
   };
   const LANG_KEY = 'vl.login-locale';
@@ -58,6 +60,7 @@
   const error = $('error');
   const note = $('note');
   const caps = $('caps');
+  const settings = $('settings');
   const params = new URLSearchParams(location.search);
 
   let locale = 'mk';
@@ -83,10 +86,7 @@
     const shown = toggle.getAttribute('aria-pressed') === 'true';
     toggle.setAttribute('aria-label', shown ? t.hide : t.show);
     toggle.title = shown ? t.hide : t.show;
-    const lang = $('lang');
-    lang.textContent = t.lang;
-    lang.lang = locale === 'mk' ? 'en' : 'mk';
-    lang.setAttribute('aria-label', t.langLabel);
+    for (const r of settings.querySelectorAll('input[name="locale"]')) r.checked = r.value === locale;
     if (submit.getAttribute('aria-busy') === 'true') submit.querySelector('.label').textContent = t.busy;
     if (lastError) showError(lastError.key, lastError.arg, false);
     for (const f of [user, pass]) if (f.getAttribute('aria-invalid') === 'true') fieldMsg(f, f === user ? t.needUser : t.needPass);
@@ -133,8 +133,11 @@
     apply();
     pass.focus({ preventScroll: true });
   });
-  $('lang').addEventListener('click', () => {
-    locale = locale === 'mk' ? 'en' : 'mk';
+  // the dialog closes with its button, with Esc or with a click beside it; the browser returns the focus to the opener
+  $('settings-open').addEventListener('click', () => settings.showModal());
+  settings.addEventListener('click', (e) => e.target === settings && settings.close());
+  settings.addEventListener('change', (e) => {
+    locale = e.target.value === 'en' ? 'en' : 'mk';
     try {
       localStorage.setItem(LANG_KEY, locale);
     } catch {

@@ -4,10 +4,10 @@
 // the way). Modes: Покажи ми (demo), Пробај сам (practice), Преглед (review) and Слободно составување (free build with
 // the lab's parts). Every check runs in the lesson worker against the learner's own document; the result is shown as
 // Што / Зошто / Што следно with the evidence the checker produced.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
 import { useStore } from '../store';
-import { t, tr, SUBJECT_TITLES } from '../../i18n/i18n';
+import { dateText, t, tr, SUBJECT_TITLES } from '../../i18n/i18n';
 import { FORMULA_BY_ID, FormulaCard } from '../../learn/formulas';
 import type { Check, Exercise, MeasureTable, Question, Step } from '../../lessons/schema';
 import { isFinished, LessonMode, solvedAnswer, StepResult } from '../../lessons/session';
@@ -94,11 +94,28 @@ const KIND_TEXT: Record<Step['kind'], { mk: string; en: string }> = {
   set: { mk: 'Подеси', en: 'Set' },
   power: { mk: 'Напојување', en: 'Power' },
   measure: { mk: 'Измери', en: 'Measure' },
-  answer: { mk: 'Одговори', en: 'Answer' },
+  answer: { mk: 'Прашања', en: 'Questions' },
   compare: { mk: 'Спореди', en: 'Compare' },
   observe: { mk: 'Набљудувај', en: 'Observe' },
   run: { mk: 'Симулирај', en: 'Run' },
 };
+
+/** the first words of a step for its row in the list: up to the end of the first clause that says something */
+export function stepLead(text: string): string {
+  let depth = 0;
+  let math = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '$') math = !math;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    // never inside brackets or a formula marked with $…$ (“(стр. 2)” is one piece)
+    if (i < 12 || math || depth > 0) continue;
+    if (/[:;.,]/.test(c) && /^(\s|$)/.test(text[i + 1] ?? '')) return text.slice(0, i);
+    if (c === '—' && text[i - 1] === ' ') return text.slice(0, i - 1);
+  }
+  return text;
+}
 
 function stepStatus(ex: Exercise, done: Record<string, string>, i: number, cur: number): 'done' | 'current' | 'open' | 'locked' {
   const s = ex.steps[i];
@@ -390,7 +407,17 @@ export function LessonPanel() {
   const locale = useStore((s) => s.locale) as Locale;
   const project = useStore((s) => s.project);
   const [overview, setOverview] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
   const S = useStore.getState;
+  // the open step stays visible in the list; only the list scrolls, never the guide around it
+  const view = L?.view;
+  const exId = L?.ex.id;
+  useEffect(() => {
+    const ol = list.current;
+    const li = ol?.querySelector<HTMLElement>('li.viewing');
+    if (!ol || !li) return;
+    if (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTop = li.offsetTop - ol.clientHeight / 3;
+  }, [view, exId]);
   if (!L || !project) return <FreeGuide />;
   const ex = L.ex;
   const mode = L.progress.mode;
@@ -435,8 +462,10 @@ export function LessonPanel() {
         {modeBtn('free', t('modeFree'))}
       </div>
       <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={nChecks} aria-valuenow={nDone} aria-label={locale === 'mk' ? 'Напредок' : 'Progress'}>
-        <i style={{ width: `${nChecks ? (100 * nDone) / nChecks : 0}%` }} />
-        <span>
+        <span className="track">
+          <i style={{ width: `${nChecks ? (100 * nDone) / nChecks : 0}%` }} />
+        </span>
+        <span className="small">
           {nDone}/{nChecks}
         </span>
       </div>
@@ -493,7 +522,7 @@ export function LessonPanel() {
         </div>
       ) : null}
 
-      <ol className="steps" aria-label={locale === 'mk' ? 'Чекори' : 'Steps'}>
+      <ol className="steps" ref={list} aria-label={locale === 'mk' ? 'Чекори' : 'Steps'}>
         {ex.steps.map((s, i) => {
           const st = stepStatus(ex, done, i, L.progress.step);
           const reach = mode === 'review' || i <= L.progress.step;
@@ -501,7 +530,7 @@ export function LessonPanel() {
           return (
             <li key={s.id} className={`${st}${i === L.view ? ' viewing' : ''}`}>
               {sec ? (
-                <div className="section" title={s.section}>
+                <div className="section">
                   {locale === 'mk' ? 'Дел' : 'Part'} {sec}
                 </div>
               ) : null}
@@ -509,7 +538,9 @@ export function LessonPanel() {
                 <span className="st" aria-hidden>
                   {st === 'done' ? '✓' : st === 'current' ? '●' : '○'}
                 </span>
-                <span className="n">{i + 1}.</span> <span className="k">{KIND_TEXT[s.kind][locale]}</span>
+                <span className="n">{i + 1}.</span> <span className="k">
+                  <Rich text={stepLead(tr(s.text, locale))} />
+                </span>
                 <span className="sr-only">{st === 'done' ? (locale === 'mk' ? ' завршен' : ' done') : ''}</span>
               </button>
             </li>
@@ -572,7 +603,8 @@ export function LessonPanel() {
 
           {hints.slice(0, shownHints).map((h, i) => (
             <p key={i} className="hint" role="note">
-              💡 <Rich text={tr(h, locale)} />
+              <b>{t('hint')}: </b>
+              <Rich text={tr(h, locale)} />
             </p>
           ))}
 
@@ -634,7 +666,7 @@ function ReviewInfo({ step }: { step: Step }) {
   return (
     <section className="review">
       <p className="small">
-        {when ? `✓ ${locale === 'mk' ? 'завршен' : 'completed'} ${new Date(when).toLocaleString(locale === 'mk' ? 'mk-MK' : 'en-GB')}` : locale === 'mk' ? 'Уште не е завршен.' : 'Not completed yet.'}
+        {when ? `✓ ${locale === 'mk' ? 'завршен' : 'completed'} ${dateText(when, locale)}` : locale === 'mk' ? 'Уште не е завршен.' : 'Not completed yet.'}
         {L.progress.attempts[step.id] ? ` · ${locale === 'mk' ? 'обиди' : 'attempts'}: ${L.progress.attempts[step.id]}` : ''}
       </p>
       {rec ? (

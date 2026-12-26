@@ -1,17 +1,16 @@
 // Shell header of the screens around the workbench: the mark and name, the main navigation (dashboard, lab library,
-// tools) and the language / motion settings. The workbench and the tool screens keep their own toolbars.
+// tools), the settings (language, motion) and the account. The workbench and the tool screens keep their own toolbars.
 import { useState } from 'react';
 import { useStore } from './store';
 import { signOut } from './auth';
 import type { Screen } from './store';
-import { t } from '../i18n/i18n';
 import { BrandMark } from './Brand';
+import { Settings } from './Settings';
 
 type Locale = 'mk' | 'en';
 
 export function AppHeader({ active }: { active: Screen }) {
   const locale = useStore((s) => s.locale) as Locale;
-  const reducedMotion = useStore((s) => s.reducedMotion);
   const auth = useStore((s) => s.auth);
   const [stuck, setStuck] = useState(false);
   const S = useStore.getState;
@@ -46,21 +45,10 @@ export function AppHeader({ active }: { active: Screen }) {
         </ul>
       </nav>
       <div className="appbar-set">
-        <div className="seg" role="group" aria-label={t('language')}>
-          <button className={locale === 'mk' ? 'on' : ''} aria-pressed={locale === 'mk'} onClick={() => S().setLocale('mk')}>
-            МК
-          </button>
-          <button className={locale === 'en' ? 'on' : ''} aria-pressed={locale === 'en'} onClick={() => S().setLocale('en')}>
-            EN
-          </button>
-        </div>
-        <label className="small motion">
-          <input type="checkbox" checked={reducedMotion} onChange={(e) => S().set('reducedMotion', e.target.checked)} /> {t('reducedMotion')}
-        </label>
+        <Settings />
         {auth ? (
           <div className="appbar-acct" data-testid="account">
             <span className="acct-name" title={mk ? 'Најавен корисник' : 'Signed-in user'}>
-              <span className="acct-dot" aria-hidden="true" />
               {auth.user}
             </span>
             <button className="mini ghost" onClick={() => void signOut().then((ok) => setStuck(!ok))} data-testid="btn-logout">

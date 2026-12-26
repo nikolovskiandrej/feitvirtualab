@@ -66,11 +66,19 @@ test('A2 — validation, wrong credentials and the password toggle', async ({ pa
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.context().cookies()).length).toBe(0);
 
-  // English
-  await page.getByRole('button', { name: 'English' }).click();
+  // English, chosen in the settings dialog; the choice is kept, and the focus returns to the button that opened it
+  await page.getByRole('button', { name: 'Поставки' }).click();
+  await page.getByRole('radio', { name: 'English' }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('The username or password is incorrect.');
-  await page.getByRole('button', { name: 'Македонски' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('radio', { name: 'Македонски' }).check();
+  await page.getByRole('button', { name: 'Затвори' }).click();
+  await expect(page.getByRole('button', { name: 'Најави се' })).toBeVisible();
 });
 
 test('A3 — signing in opens the address asked for; the session survives reloads; sign-out ends it', async ({ page, request }) => {

@@ -3,7 +3,7 @@
 // Built-in labs and their worked solutions live in the lab library (navigation), not here.
 import { useEffect, useState } from 'react';
 import { useStore, findExercise } from './store';
-import { t, tr } from '../i18n/i18n';
+import { dateText, t, tr } from '../i18n/i18n';
 import { LESSON_BY_ID } from '../lessons/library';
 import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
 import { LD7_SOLVED_ID } from '../lessons/library/ld7solved';
@@ -27,8 +27,6 @@ type Pending =
   | { kind: 'project'; project: Project; warnings: string[]; name: string }
   | { kind: 'exercise'; exercise: Exercise; attachments: ImportedAttachment[]; warnings: string[]; name: string; replaces: boolean }
   | { kind: 'error'; errors: string[]; name: string };
-
-const when = (iso: string, locale: Locale) => new Date(iso).toLocaleString(locale === 'mk' ? 'mk-MK' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function Home() {
   const locale = useStore((s) => s.locale) as Locale;
@@ -134,7 +132,6 @@ export function Home() {
       <main id="main" className="page dash-main">
         <div className="dash-hero">
           <Brand />
-          <p className="lede muted">{mk ? 'Шеми, симулација, клупа NI ELVIS II+ и водени вежби — локално, во овој прелистувач.' : 'Schematics, simulation, an NI ELVIS II+ bench and guided labs — locally, in this browser.'}</p>
         </div>
 
       {recovered.length || recoveryKept ? (
@@ -163,7 +160,202 @@ export function Home() {
       ) : null}
 
         <div className="dash-grid">
-          <PdfImport onDone={() => void refresh()} />
+          <div className="dash-main-col">
+            <PdfImport onDone={() => void refresh()} />
+
+            {/* on a phone the list comes first when there is something in it */}
+            <div className={`dash-recent${owner || projects.length || drafts.length ? ' lead' : ''}`}>
+              {pending ? (
+              <section className={`import-preview ${pending.kind === 'error' ? 'bad' : ''}`} role="dialog" aria-label={t('importFile')} data-testid="import-preview">
+                <h3>{pending.name}</h3>
+                {pending.kind === 'error' ? (
+                  <>
+                    <p>{t('importErrors')}</p>
+                    <ul>
+                      {pending.errors.map((e, i) => (
+                        <li key={i} className="err">
+                          {e}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="muted small">{locale === 'mk' ? 'Ниеден зачуван проект не е променет.' : 'No saved project was changed.'}</p>
+                  </>
+                ) : (
+                  <>
+                    <p>{t('fileContains')}</p>
+                    {pending.kind === 'project' ? (
+                      <dl className="kv">
+                        <dt>{locale === 'mk' ? 'Наслов' : 'Title'}</dt>
+                        <dd>{pending.project.title}</dd>
+                        <dt>{locale === 'mk' ? 'Шема' : 'Schematic'}</dt>
+                        <dd>
+                          {pending.project.doc.parts.length} {locale === 'mk' ? 'делови' : 'parts'}, {pending.project.doc.wires.length} {locale === 'mk' ? 'жици' : 'wires'}
+                        </dd>
+                        <dt>{locale === 'mk' ? 'Клупа' : 'Bench'}</dt>
+                        <dd>{pending.project.bench ? `${tr(BOARDS[pending.project.bench.board].title, locale)}: ${pending.project.bench.parts.length} / ${pending.project.bench.wires.length}` : '—'}</dd>
+                        <dt>{locale === 'mk' ? 'Вежба' : 'Lab'}</dt>
+                        <dd>{pending.project.lesson ? `${pending.project.lesson.exerciseId} (${Object.keys(pending.project.lesson.done).length})` : '—'}</dd>
+                      </dl>
+                    ) : (
+                      <>
+                        <p>
+                          <b>{tr(pending.exercise.title, locale)}</b> {pending.replaces ? <span className="badge warn">{locale === 'mk' ? 'ја заменува постоечката увезена вежба' : 'replaces the existing imported lab'}</span> : null}
+                        </p>
+                        <dl className="kv">
+                          {describeExercise(pending.exercise).map(([k, v]) => (
+                            <div key={k}>
+                              <dt>{k}</dt>
+                              <dd>{v}</dd>
+                            </div>
+                          ))}
+                          <div>
+                            <dt>attachments</dt>
+                            <dd>{pending.attachments.map((a) => `${a.name} (${Math.round(a.size / 1024)} KiB)`).join(', ') || '—'}</dd>
+                          </div>
+                        </dl>
+                      </>
+                    )}
+                    {pending.warnings.length ? (
+                      <>
+                        <p>{t('importWarnings')}</p>
+                        <ul>
+                          {pending.warnings.map((w, i) => (
+                            <li key={i} className="warn">
+                              {w}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                  </>
+                )}
+                <div className="row">
+                  {pending.kind !== 'error' ? (
+                    <button className="primary" onClick={() => void confirmImport()} data-testid="confirm-import">
+                      {t('confirmImport')}
+                    </button>
+                  ) : null}
+                  <button onClick={() => setPending(null)}>{pending.kind === 'error' ? t('close') : t('cancel')}</button>
+                </div>
+              </section>
+            ) : null}
+              <section className="card recent" aria-labelledby="h-recent">
+                <div className="card-head">
+                  <h2 id="h-recent">{mk ? 'Неодамнешна работа' : 'Recent work'}</h2>
+                  <label className="btn mini filepick" data-testid="import">
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="sr-only"
+                      onChange={(e) => {
+                        void onFile(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                    {mk ? 'Увези проект или вежба (.json)' : 'Import project or lab (.json)'}
+                  </label>
+                </div>
+                {listErr ? <p className="err">{listErr}</p> : null}
+                {metas && !owner && !projects.length && !drafts.length ? (
+                  <p className="muted empty" data-testid="empty-recent">
+                    {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
+                  </p>
+                ) : null}
+                {drafts.length ? (
+                  <>
+                    <h3 className="sub">{mk ? 'Вежби од PDF (нацрти)' : 'Labs from PDF (drafts)'}</h3>
+                    <ul className="recent-list drafts">
+                      {drafts.slice(0, 12).map((d) => (
+                        <li key={d.id} data-testid="draft-item">
+                          <button className="linkish" onClick={() => S().openDraft(d.id)}>
+                            <b>{d.title}</b>
+                          </button>
+                          <span className="muted small">
+                            {d.name} · {dateText(d.updatedAt, locale)}
+                          </span>
+                          <span className={`badge ${d.exerciseId ? 'ok' : d.open ? 'warn' : ''}`}>{d.exerciseId ? (mk ? '✓ вежба создадена' : '✓ lab created') : d.open ? `⚠ ${d.open} ${mk ? 'за проверка' : 'to check'}` : mk ? 'подготвен' : 'ready'}</span>
+                          <span className="spacer" />
+                          {confirmDel === d.id ? (
+                            <>
+                              <button className="mini danger" onClick={() => void deleteDraft(d.id).then(() => (setConfirmDel(null), refresh()))}>
+                                {mk ? 'Да, избриши' : 'Yes, delete'}
+                              </button>
+                              <button className="mini" onClick={() => setConfirmDel(null)}>
+                                {t('cancel')}
+                              </button>
+                            </>
+                          ) : (
+                            <button className="mini" onClick={() => setConfirmDel(d.id)} aria-label={`${t('delete')}: ${d.title}`}>
+                              {t('delete')}
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+                {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
+                <ul className="recent-list">
+                  {owner
+                    ? pins.map(({ id, ex: solved, meta: solvedMeta }) => (
+                        <li key={id} className="pinned" data-testid={id === LD6_SOLVED_ID ? 'solved-ld6' : 'solved-ld7'}>
+                          <button className="linkish" onClick={() => void openSolved({ id, ex: solved, meta: solvedMeta })}>
+                            <b>{tr(solved.title, locale)}</b>
+                          </button>
+                          <span className="muted small">
+                            {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
+                          </span>
+                          <span className="spacer" />
+                          <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
+                          {solvedMeta ? (
+                            <button className="mini" onClick={() => void removeProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
+                              {mk ? 'Почни одново' : 'Start over'}
+                            </button>
+                          ) : null}
+                        </li>
+                      ))
+                    : null}
+                {projects.slice(0, 30).map((m) => (
+                  <li key={m.id} data-testid="recent-item">
+                    <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
+                      <b>{m.title}</b>
+                    </button>
+                    <span className="muted small">
+                      {dateText(m.updatedAt, locale)} · {m.board ? tr(BOARDS[m.board as keyof typeof BOARDS]?.title, locale) : '2D'}
+                      {m.lesson ? ` · ${lessonOf(m.lesson)?.number ?? m.lesson} (${m.done ?? 0}/${lessonOf(m.lesson)?.steps.length ?? '?'})` : ''}
+                    </span>
+                    <span className="spacer" />
+                    <button className="mini" onClick={() => void exportMeta(m.id)}>
+                      {t('exportFile')}
+                    </button>
+                    {confirmDel === m.id ? (
+                      <>
+                        <button
+                          className="mini danger"
+                          onClick={() =>
+                            void removeProject(m.id).then(() => {
+                              setConfirmDel(null);
+                              void refresh();
+                            })
+                          }
+                        >
+                          {locale === 'mk' ? 'Да, избриши трајно' : 'Yes, delete permanently'}
+                        </button>
+                        <button className="mini" onClick={() => setConfirmDel(null)}>
+                          {t('cancel')}
+                        </button>
+                      </>
+                    ) : (
+                      <button className="mini" onClick={() => setConfirmDel(m.id)}>
+                        {t('delete')}
+                      </button>
+                    )}
+                  </li>
+                ))}
+                </ul>
+              </section>
+            </div>
+          </div>
 
           <div className="dash-side">
             {unfinished && unfinishedEx ? (
@@ -173,7 +365,7 @@ export function Home() {
                   <b>{tr(unfinishedEx.title, locale)}</b>
                 </p>
                 <p className="muted small">
-                  {unfinishedEx.number ?? unfinishedEx.subject} · {mk ? 'чекор' : 'step'} {Math.min((unfinished.done ?? 0) + 1, unfinishedEx.steps.length)} {mk ? 'од' : 'of'} {unfinishedEx.steps.length} · {when(unfinished.updatedAt, locale)}
+                  {unfinishedEx.number ?? unfinishedEx.subject} · {mk ? 'чекор' : 'step'} {Math.min((unfinished.done ?? 0) + 1, unfinishedEx.steps.length)} {mk ? 'од' : 'of'} {unfinishedEx.steps.length} · {dateText(unfinished.updatedAt, locale)}
                 </p>
                 <button className="primary" data-testid="resume-last" onClick={() => void loadProject(unfinished.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
                   {t('resume')}
@@ -202,228 +394,36 @@ export function Home() {
                 </button>
               </div>
             </section>
+
+            <section className="card tools" aria-labelledby="h-tools">
+              <h2 id="h-tools">{mk ? 'Алатки' : 'Tools'}</h2>
+              <div className="tool-links">
+                <button className="startrow" onClick={() => S().go('intro')} data-testid="go-intro">
+                  <b>{t('intro')}</b>
+                  <span className="muted small">{mk ? 'Прототипна плоча, VCC/GND, мерење' : 'Breadboard, VCC/GND, measuring'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().go('logic')} data-testid="go-logic">
+                  <b>{t('logicTools')}</b>
+                  <span className="muted small">{mk ? 'Табела, Карноова мапа, само NAND' : 'Truth table, K-map, NAND-only'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().go('uncertainty')} data-testid="go-uncertainty">
+                  <b>{t('uncertainty')}</b>
+                  <span className="muted small">{mk ? 'Тип А и Б, проширена неодреденост' : 'Type A and B, expanded uncertainty'}</span>
+                </button>
+                <button className="startrow" onClick={() => S().go('authoring')} data-testid="go-authoring">
+                  <b>{t('authoring')}</b>
+                  <span className="muted small">{mk ? 'Вежба рачно: чекори, проверки, прилози' : 'A lab by hand: steps, checks, attachments'}</span>
+                </button>
+              </div>
+            </section>
           </div>
         </div>
-
-        {pending ? (
-        <section className={`import-preview ${pending.kind === 'error' ? 'bad' : ''}`} role="dialog" aria-label={t('importFile')} data-testid="import-preview">
-          <h3>{pending.name}</h3>
-          {pending.kind === 'error' ? (
-            <>
-              <p>{t('importErrors')}</p>
-              <ul>
-                {pending.errors.map((e, i) => (
-                  <li key={i} className="err">
-                    {e}
-                  </li>
-                ))}
-              </ul>
-              <p className="muted small">{locale === 'mk' ? 'Ниеден зачуван проект не е променет.' : 'No saved project was changed.'}</p>
-            </>
-          ) : (
-            <>
-              <p>{t('fileContains')}</p>
-              {pending.kind === 'project' ? (
-                <dl className="kv">
-                  <dt>{locale === 'mk' ? 'Наслов' : 'Title'}</dt>
-                  <dd>{pending.project.title}</dd>
-                  <dt>{locale === 'mk' ? 'Шема' : 'Schematic'}</dt>
-                  <dd>
-                    {pending.project.doc.parts.length} {locale === 'mk' ? 'делови' : 'parts'}, {pending.project.doc.wires.length} {locale === 'mk' ? 'жици' : 'wires'}
-                  </dd>
-                  <dt>{locale === 'mk' ? 'Клупа' : 'Bench'}</dt>
-                  <dd>{pending.project.bench ? `${tr(BOARDS[pending.project.bench.board].title, locale)}: ${pending.project.bench.parts.length} / ${pending.project.bench.wires.length}` : '—'}</dd>
-                  <dt>{locale === 'mk' ? 'Вежба' : 'Lab'}</dt>
-                  <dd>{pending.project.lesson ? `${pending.project.lesson.exerciseId} (${Object.keys(pending.project.lesson.done).length})` : '—'}</dd>
-                </dl>
-              ) : (
-                <>
-                  <p>
-                    <b>{tr(pending.exercise.title, locale)}</b> {pending.replaces ? <span className="badge warn">{locale === 'mk' ? 'ја заменува постоечката увезена вежба' : 'replaces the existing imported lab'}</span> : null}
-                  </p>
-                  <dl className="kv">
-                    {describeExercise(pending.exercise).map(([k, v]) => (
-                      <div key={k}>
-                        <dt>{k}</dt>
-                        <dd>{v}</dd>
-                      </div>
-                    ))}
-                    <div>
-                      <dt>attachments</dt>
-                      <dd>{pending.attachments.map((a) => `${a.name} (${Math.round(a.size / 1024)} KiB)`).join(', ') || '—'}</dd>
-                    </div>
-                  </dl>
-                </>
-              )}
-              {pending.warnings.length ? (
-                <>
-                  <p>{t('importWarnings')}</p>
-                  <ul>
-                    {pending.warnings.map((w, i) => (
-                      <li key={i} className="warn">
-                        {w}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-            </>
-          )}
-          <div className="row">
-            {pending.kind !== 'error' ? (
-              <button className="primary" onClick={() => void confirmImport()} data-testid="confirm-import">
-                {t('confirmImport')}
-              </button>
-            ) : null}
-            <button onClick={() => setPending(null)}>{pending.kind === 'error' ? t('close') : t('cancel')}</button>
-          </div>
-        </section>
-      ) : null}
-
-        {/* on a phone the list comes first when there is something in it */}
-        <section className={`card recent${owner || projects.length || drafts.length ? ' lead' : ''}`} aria-labelledby="h-recent">
-          <div className="card-head">
-            <h2 id="h-recent">{mk ? 'Неодамнешна работа' : 'Recent work'}</h2>
-            <label className="btn mini filepick" data-testid="import">
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="sr-only"
-                onChange={(e) => {
-                  void onFile(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-              {mk ? 'Увези проект или вежба (.json)' : 'Import project or lab (.json)'}
-            </label>
-          </div>
-          {listErr ? <p className="err">{listErr}</p> : null}
-          {metas && !owner && !projects.length && !drafts.length ? (
-            <p className="muted empty" data-testid="empty-recent">
-              {mk ? 'Сè уште нема зачувана работа. Внесете PDF вежба или започнете нова работна површина.' : 'No saved work yet. Import a PDF lab or start a new workspace.'}
-            </p>
-          ) : null}
-          {drafts.length ? (
-            <>
-              <h3 className="sub">{mk ? 'Вежби од PDF (нацрти)' : 'Labs from PDF (drafts)'}</h3>
-              <ul className="recent-list drafts">
-                {drafts.slice(0, 12).map((d) => (
-                  <li key={d.id} data-testid="draft-item">
-                    <button className="linkish" onClick={() => S().openDraft(d.id)}>
-                      <b>{d.title}</b>
-                    </button>
-                    <span className="muted small">
-                      {d.name} · {when(d.updatedAt, locale)}
-                    </span>
-                    <span className={`badge ${d.exerciseId ? 'ok' : d.open ? 'warn' : ''}`}>{d.exerciseId ? (mk ? '✓ вежба создадена' : '✓ lab created') : d.open ? `⚠ ${d.open} ${mk ? 'за проверка' : 'to check'}` : mk ? 'подготвен' : 'ready'}</span>
-                    <span className="spacer" />
-                    {confirmDel === d.id ? (
-                      <>
-                        <button className="mini danger" onClick={() => void deleteDraft(d.id).then(() => (setConfirmDel(null), refresh()))}>
-                          {mk ? 'Да, избриши' : 'Yes, delete'}
-                        </button>
-                        <button className="mini" onClick={() => setConfirmDel(null)}>
-                          {t('cancel')}
-                        </button>
-                      </>
-                    ) : (
-                      <button className="mini" onClick={() => setConfirmDel(d.id)} aria-label={`${t('delete')}: ${d.title}`}>
-                        {t('delete')}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          {drafts.length ? <h3 className="sub">{mk ? 'Проекти' : 'Projects'}</h3> : null}
-          <ul className="recent-list">
-            {owner
-              ? pins.map(({ id, ex: solved, meta: solvedMeta }) => (
-                  <li key={id} className="pinned" data-testid={id === LD6_SOLVED_ID ? 'solved-ld6' : 'solved-ld7'}>
-                    <button className="linkish" onClick={() => void openSolved({ id, ex: solved, meta: solvedMeta })}>
-                      <b>{tr(solved.title, locale)}</b>
-                    </button>
-                    <span className="muted small">
-                      {tr(BOARDS['ni-elvis-2plus'].title, locale)} · {solvedMeta ? `${mk ? 'чекор' : 'step'} ${Math.min((solvedMeta.done ?? 0) + 1, solved.steps.length)}/${solved.steps.length}` : `${solved.steps.length} ${mk ? 'чекори со „Покажи ми“' : 'steps with “Show me”'}`}
-                    </span>
-                    <span className="spacer" />
-                    <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
-                    {solvedMeta ? (
-                      <button className="mini" onClick={() => void removeProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
-                        {mk ? 'Почни одново' : 'Start over'}
-                      </button>
-                    ) : null}
-                  </li>
-                ))
-              : null}
-          {projects.slice(0, 30).map((m) => (
-            <li key={m.id} data-testid="recent-item">
-              <button className="linkish" onClick={() => void loadProject(m.id).then((p) => p && S().openProject(p)).catch((e) => setListErr(String(e)))}>
-                <b>{m.title}</b>
-              </button>
-              <span className="muted small">
-                {when(m.updatedAt, locale)} · {m.board ? tr(BOARDS[m.board as keyof typeof BOARDS]?.title, locale) : '2D'}
-                {m.lesson ? ` · ${lessonOf(m.lesson)?.number ?? m.lesson} (${m.done ?? 0}/${lessonOf(m.lesson)?.steps.length ?? '?'})` : ''}
-              </span>
-              <span className="spacer" />
-              <button className="mini" onClick={() => void exportMeta(m.id)}>
-                {t('exportFile')}
-              </button>
-              {confirmDel === m.id ? (
-                <>
-                  <button
-                    className="mini danger"
-                    onClick={() =>
-                      void removeProject(m.id).then(() => {
-                        setConfirmDel(null);
-                        void refresh();
-                      })
-                    }
-                  >
-                    {locale === 'mk' ? 'Да, избриши трајно' : 'Yes, delete permanently'}
-                  </button>
-                  <button className="mini" onClick={() => setConfirmDel(null)}>
-                    {t('cancel')}
-                  </button>
-                </>
-              ) : (
-                <button className="mini" onClick={() => setConfirmDel(m.id)}>
-                  {t('delete')}
-                </button>
-              )}
-            </li>
-          ))}
-          </ul>
-        </section>
-
-        <section className="card tools" aria-labelledby="h-tools">
-          <h2 id="h-tools">{mk ? 'Алатки' : 'Tools'}</h2>
-          <div className="tool-links">
-            <button className="startrow" onClick={() => S().go('intro')} data-testid="go-intro">
-              <b>{t('intro')}</b>
-              <span className="muted small">{mk ? 'Прототипна плоча, VCC/GND, мерење' : 'Breadboard, VCC/GND, measuring'}</span>
-            </button>
-            <button className="startrow" onClick={() => S().go('logic')} data-testid="go-logic">
-              <b>{t('logicTools')}</b>
-              <span className="muted small">{mk ? 'Табела, Карноова мапа, само NAND' : 'Truth table, K-map, NAND-only'}</span>
-            </button>
-            <button className="startrow" onClick={() => S().go('uncertainty')} data-testid="go-uncertainty">
-              <b>{t('uncertainty')}</b>
-              <span className="muted small">{mk ? 'Тип А и Б, проширена неодреденост' : 'Type A and B, expanded uncertainty'}</span>
-            </button>
-            <button className="startrow" onClick={() => S().go('authoring')} data-testid="go-authoring">
-              <b>{t('authoring')}</b>
-              <span className="muted small">{mk ? 'Вежба рачно: чекори, проверки, прилози' : 'A lab by hand: steps, checks, attachments'}</span>
-            </button>
-          </div>
-        </section>
       </main>
 
       <footer className="home-foot muted small">
         {mk
-          ? `Верзија ${APP_VERSION}. Работи локално во прелистувачот; проектите, нацртите и PDF-упатствата се зачувуваат само во овој прелистувач (IndexedDB). Панелите на инструментите се оригинални и го следат текот на работа на NI ELVISmx; не е потребен софтвер од National Instruments. NI ELVIS е заштитен знак на National Instruments.`
-          : `Version ${APP_VERSION}. Runs locally in the browser; projects, drafts and PDF handouts are stored only in this browser (IndexedDB). The instrument panels are original and follow the NI ELVISmx workflow; no National Instruments software is required. NI ELVIS is a trademark of National Instruments.`}
+          ? `Верзија ${APP_VERSION}. Шеми, симулација, клупа NI ELVIS II+ и водени вежби. Работи локално во прелистувачот; проектите, нацртите и PDF-упатствата се зачувуваат само во овој прелистувач (IndexedDB). Панелите на инструментите се оригинални и го следат текот на работа на NI ELVISmx; не е потребен софтвер од National Instruments. NI ELVIS е заштитен знак на National Instruments.`
+          : `Version ${APP_VERSION}. Schematics, simulation, an NI ELVIS II+ bench and guided labs. Runs locally in the browser; projects, drafts and PDF handouts are stored only in this browser (IndexedDB). The instrument panels are original and follow the NI ELVISmx workflow; no National Instruments software is required. NI ELVIS is a trademark of National Instruments.`}
       </footer>
     </div>
   );

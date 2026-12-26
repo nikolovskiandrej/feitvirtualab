@@ -96,7 +96,7 @@ export function Library() {
                     <Icon def={def} />
                     <span>
                       {tr(def.title, locale)} <Tex tex={`\\times ${it.qty}`} plain={`×${it.qty}`} />
-                      {it.params ? <small>{Object.values(it.params).join(' ')}</small> : null}
+                      {it.params ? <small> {Object.values(it.params).join(' ')}</small> : null}
                     </span>
                   </button>
                 </li>

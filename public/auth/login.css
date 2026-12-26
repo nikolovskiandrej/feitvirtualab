@@ -34,10 +34,7 @@ body {
   font-size: 15px;
   line-height: 1.45;
   color: var(--text);
-  background:
-    radial-gradient(1200px 600px at 50% -10%, rgba(217, 119, 87, 0.09), transparent 60%),
-    radial-gradient(900px 500px at 100% 110%, rgba(176, 173, 165, 0.05), transparent 60%),
-    var(--bg);
+  background: var(--bg);
   -webkit-text-size-adjust: 100%;
 }
 .login {
@@ -51,11 +48,8 @@ body {
   width: min(400px, 100%);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 32px 28px 20px;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.03) inset,
-    0 24px 60px -20px rgba(0, 0, 0, 0.55);
   animation: rise 520ms var(--ease) both;
 }
 .head {
@@ -65,7 +59,6 @@ body {
 .mark {
   display: block;
   margin: 0 auto 12px;
-  filter: drop-shadow(0 6px 16px rgba(217, 119, 87, 0.25));
 }
 .mark-fill {
   fill: var(--accent);
@@ -233,9 +226,7 @@ input[aria-invalid='true']:focus-visible {
   cursor: pointer;
   transition:
     background-color 160ms ease,
-    transform 120ms ease,
-    box-shadow 160ms ease;
-  box-shadow: 0 6px 18px -8px rgba(217, 119, 87, 0.7);
+    transform 120ms ease;
 }
 .submit:hover {
   background: var(--accent-hover);
@@ -275,27 +266,85 @@ input[aria-invalid='true']:focus-visible {
   font-size: 0.82rem;
   animation: fade 480ms var(--ease) 400ms both;
 }
-.lang {
-  min-width: 44px;
+.settings-open {
   min-height: 32px;
+  padding: 4px 6px;
+  margin-right: -6px;
   font: inherit;
-  font-weight: 600;
   color: var(--muted);
   background: transparent;
+  border: 0;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.settings-open:hover {
+  color: var(--text);
+}
+.settings-open:focus-visible,
+.settings-close:focus-visible,
+.settings input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.settings {
+  width: min(320px, calc(100vw - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.settings::backdrop {
+  background: rgba(15, 14, 13, 0.6);
+}
+.settings form {
+  animation: none;
+}
+.settings h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+.settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.settings input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.settings-close {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel2);
   border: 1px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
-  transition:
-    color 140ms ease,
-    border-color 140ms ease;
 }
-.lang:hover {
-  color: var(--text);
+.settings-close:hover {
   border-color: var(--line-strong);
-}
-.lang:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 [hidden] {
   display: none !important;
@@ -303,7 +352,6 @@ input[aria-invalid='true']:focus-visible {
 @media (max-width: 420px) {
   .card {
     padding: 26px 18px 16px;
-    border-radius: 14px;
   }
   .foot {
     flex-wrap: wrap;

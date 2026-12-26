@@ -43,7 +43,7 @@ export function Brand() {
   }, []);
   return (
     <div className={`brand${anim ? ' brand-anim' : ''}`} data-testid="brand" data-anim={anim ? 'on' : 'off'}>
-      <BrandMark size={72} />
+      <BrandMark size={52} />
       <h1 className="brand-title">Virtual Lab</h1>
     </div>
   );

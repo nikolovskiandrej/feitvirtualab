@@ -1,7 +1,7 @@
 // Journey 12: the dashboard. The Virtual Lab mark draws itself on the first dashboard visit of a browser session
 // (not again in that session, never with reduced motion, not for direct links) while every action is usable at
 // once and nothing moves; „Внеси PDF вежба“ is the primary action, reachable by keyboard; worked solutions are in
-// the lab library, not on the dashboard; direct links open a lab or the library; 360 × 640 fits.
+// the lab library, not on the dashboard; direct links open a lab or the library; 360 × 640 fits; the settings dialog.
 import { expect, test, Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openHome, watchPage } from './helpers';
@@ -106,6 +106,33 @@ test('J12d — 360 × 640: the dashboard and the library fit; the PDF picker is 
   await expect(page.getByTestId('library')).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${EVID}/j12-library-360.png` });
+  expect(w.errors).toEqual([]);
+  await ctx.close();
+});
+
+test('J12e — settings: language and reduced motion in one dialog, kept after a reload; focus returns to its button', async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: 'mk-MK' });
+  const page = await ctx.newPage();
+  const w = watchPage(page);
+  await openHome(page);
+  const open = page.getByTestId('btn-settings');
+  await expect(open).toHaveText('Поставки');
+  await open.click();
+  const dialog = page.getByTestId('settings');
+  await expect(dialog.getByRole('radio', { name: 'Македонски' })).toBeChecked();
+  await dialog.getByRole('radio', { name: 'English' }).check();
+  await expect(page.getByTestId('nav-library')).toHaveText('Lab library');
+  await dialog.getByRole('checkbox', { name: 'Reduced motion' }).check();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.reload();
+  await expect(open).toHaveText('Settings');
+  await open.click();
+  await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Reduced motion' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   expect(w.errors).toEqual([]);
   await ctx.close();
 });
