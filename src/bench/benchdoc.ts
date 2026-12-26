@@ -199,6 +199,16 @@ class UF {
   }
 }
 
+const DRIVEN = new Set(['+5V', '+15V', '-15V', 'SUPPLY+', 'SUPPLY-', 'FGEN', 'SYNC', 'AO0', 'AO1', 'PFI12/CTR0_OUT', 'PFI13/CTR1_OUT', 'PFI14/FREQ_OUT']);
+
+/** true for a board signal that is an output: a supply, a generator, a DIO line set to “out”, a BNC with the FGEN cable */
+function drives(signal: string, bench: BenchDoc): boolean {
+  const dio = /^DIO(\d+)$/.exec(signal);
+  if (dio) return bench.instruments.dio.dir[Number(dio[1])] === 'out';
+  const { fgen } = bench.instruments;
+  return DRIVEN.has(signal) || (fgen.route === 'bnc' && bench.cables.some((c) => c.from === 'FGEN_BNC' && `${c.to}+` === signal));
+}
+
 export function benchToCircuit(bench: BenchDoc): BenchConversion {
   const board = BOARDS[bench.board];
   const holeGroup = new Map(board.holes.map((h) => [h.id, h.group]));
@@ -302,7 +312,8 @@ export function benchToCircuit(bench: BenchDoc): BenchConversion {
         name = k0.startsWith('G:') ? `N:${k0.slice(2)}` : `N:${k0}`;
       }
       if (sigs.length > 1) {
-        const distinct = [...new Set(sigs)];
+        // an input (AI), a user LED or a passive connector on a source is a measurement; two sources are a conflict
+        const distinct = [...new Set(sigs)].filter((s) => drives(s, bench));
         if (distinct.length > 1) issues.push({ code: 'SIGNALS_JOINED', severity: 'warning', detail: distinct.join(' + ') });
       }
     }

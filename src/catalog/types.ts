@@ -20,6 +20,8 @@ export interface PinDef {
   /** role hint for display / diagnostics */
   role?: 'power' | 'ground' | 'in' | 'out' | 'passive';
   bar?: boolean;
+  /** normally left unconnected when its function is not used (offset null, NC, decimal point) */
+  optional?: boolean;
 }
 
 export interface ParamOption {

@@ -201,15 +201,25 @@ function staticChecks(circuit: Circuit, netlist: Netlist, partOfDevice: Record<s
   }
   // 3. nets without a DC path to a reference
   circuit.computeAnchors(null);
+  const canReach = circuit.canBeReferenced();
   const floating: string[] = [];
   const curSrcNets = new Set<number>();
-  for (const d of circuit.devices) if (d.kind === 'I' || d.kind === 'G' || d.kind === 'F') d.pins.slice(0, 2).forEach((p) => p >= 0 && curSrcNets.add(p));
+  /** a pin with nothing on it */
+  const loose = (i: number): boolean => {
+    const net = i >= 0 ? netlist.netByName.get(circuit.nodeNames[i]) : undefined;
+    return !!net && net.pins.length <= 1 && net.wires.length === 0;
+  };
+  for (const d of circuit.devices)
+    if (d.kind === 'I' || d.kind === 'G' || d.kind === 'F') {
+      const [a, b] = d.pins;
+      if (loose(a) && loose(b)) continue; // just placed, not part of the circuit yet: reported as unconnected pins
+      for (const p of [a, b]) if (p >= 0) curSrcNets.add(p);
+    }
   for (let i = 0; i < N; i++) {
-    if (circuit.isReferenced(i)) continue;
+    if (circuit.isReferenced(i) || canReach[i]) continue;
     const nm = circuit.nodeNames[i];
     if (nm.includes('#')) continue; // internal nodes inherit their part's status
-    const net = netlist.netByName.get(nm);
-    if (net && net.pins.length <= 1 && net.wires.length === 0) continue; // reported as unconnected pin
+    if (loose(i) && !curSrcNets.has(i)) continue; // reported as unconnected pin
     if (curSrcNets.has(i)) issues.push({ code: 'CURRENT_SOURCE_OPEN', severity: 'error', net: nm });
     else floating.push(nm);
   }

@@ -152,6 +152,9 @@ export class Diode extends Device {
   dcEdges(): Array<[number, number]> {
     return Math.abs(this.id_) > 1e-6 ? [[0, 1]] : [];
   }
+  possibleDcEdges(): Array<[number, number]> {
+    return [[0, 1]];
+  }
   region(): string {
     const m = this.m;
     if (this.id_ > 1e-6) return 'forward';
@@ -350,6 +353,12 @@ export class BJT extends Device {
     if (Math.abs(this.op.ic) > 1e-6) e.push([0, 2]);
     return e;
   }
+  possibleDcEdges(): Array<[number, number]> {
+    return [
+      [1, 2],
+      [0, 2],
+    ];
+  }
   region(): string {
     const { vbe, vbc } = this.op;
     const on = 0.5;
@@ -526,6 +535,9 @@ export class MOSFET extends Device {
   dcEdges(): Array<[number, number]> {
     return Math.abs(this.op.id) > 1e-6 ? [[0, 2]] : [];
   }
+  possibleDcEdges(): Array<[number, number]> {
+    return [[0, 2]];
+  }
   region(): string {
     const { vgs, vds } = this.op;
     const vds_ = Math.abs(vds);
@@ -618,6 +630,9 @@ export class PwlDiode extends Device {
   }
   dcEdges(): Array<[number, number]> {
     return Math.abs(this.id_) > 1e-6 ? [[0, 1]] : [];
+  }
+  possibleDcEdges(): Array<[number, number]> {
+    return [[0, 1]];
   }
   region(): string {
     if (this.id_ > 1e-6) return 'forward';

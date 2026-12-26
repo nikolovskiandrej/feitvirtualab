@@ -226,6 +226,9 @@ export class OCComparator extends Device {
   dcEdges(): Array<[number, number]> {
     return this.last.s > 0.5 ? [[2, 4], [3, 4]] : [[3, 4]];
   }
+  possibleDcEdges(): Array<[number, number]> {
+    return [[2, 4], [3, 4]];
+  }
   info(c: Ctx): DeviceInfo {
     const [inp, inn] = this.pins;
     return {

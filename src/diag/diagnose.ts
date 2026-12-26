@@ -3,7 +3,7 @@
 // right panel shows in order: What is happening? Why? What next? Messages are templates filled from the
 // actual circuit and results; decisions never depend on the wording.
 import { CircuitDoc, PartInst } from '../circuit/doc';
-import { getComponent } from '../catalog/components';
+import { COMPONENT_BY_TYPE, getComponent } from '../catalog/components';
 import { CHIP_BY_ID } from '../catalog/chips';
 import { FAMILIES, FamilyId } from '../catalog/families';
 import { DIODE_MODELS } from '../catalog/models';
@@ -139,7 +139,11 @@ export function diagnose(input: DiagInput): Finding[] {
     }
     // a part lead alone in its row (nothing else connected)
     for (const p of b.parts) {
+      const chip = p.type.startsWith('ic.') ? CHIP_BY_ID[p.type.slice(3)] : undefined;
+      const defs = COMPONENT_BY_TYPE[p.type]?.pins(p.params) ?? [];
       for (const [pin, hole] of Object.entries(p.pins)) {
+        // an output or an NC pin that is not used stays free; an input or a supply pin does not
+        if (chip ? !['in', 'vcc', 'gnd'].includes(chip.pins.find((c) => String(c.num) === pin)?.role ?? 'in') : defs.find((d) => d.id === pin)?.optional) continue;
         const net = conv.netOf(hole);
         if (!net || net === '0') continue;
         const holes = conv.holesOf(net);
@@ -216,6 +220,8 @@ export function diagnose(input: DiagInput): Finding[] {
         break;
       case 'NO_DC_PATH':
         if (i.net && i.net.startsWith('__')) break;
+        // an oscilloscope input is itself a path to ground (1 MΩ): a coupling capacitor into the scope is a finished circuit
+        if (result && 'pinNet' in result && doc.parts.some((p) => p.type === 'scope.probe' && result.pinNet[p.id]?.S === i.net)) break;
         add({
           code: 'FLOATING_NODE',
           severity: 'warning',

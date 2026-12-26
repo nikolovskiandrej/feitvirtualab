@@ -561,6 +561,10 @@ export class Switch extends Device {
   dcEdges(): Array<[number, number]> {
     return this.stateAt(this.lastT) ? [[0, 1]] : [];
   }
+  /** a switch that changes during the run closes at some time; one left open stays open */
+  possibleDcEdges(): Array<[number, number]> {
+    return this.closed || this.toggles.length ? [[0, 1]] : [];
+  }
   info(): DeviceInfo {
     return { state: this.stateAt(this.lastT) ? 'closed' : 'open' };
   }

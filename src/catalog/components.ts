@@ -1004,13 +1004,13 @@ C({
 });
 
 // DIP symbol generator (package top view order)
-export function dipPins(names: Array<{ name: string; num: number; bar?: boolean; role?: PinDef['role'] }>): PinDef[] {
+export function dipPins(names: Array<Pick<PinDef, 'name' | 'bar' | 'role' | 'optional'> & { num: number }>): PinDef[] {
   const N = names.length;
   const half = N / 2;
   return names.map((p) => {
     const left = p.num <= half;
     const idx = left ? p.num - 1 : N - p.num;
-    return { id: String(p.num), name: p.name, num: p.num, bar: p.bar, role: p.role, x: left ? -6 : 6, y: (idx - (half - 1) / 2) * 2 };
+    return { id: String(p.num), name: p.name, num: p.num, bar: p.bar, role: p.role, optional: p.optional, x: left ? -6 : 6, y: (idx - (half - 1) / 2) * 2 };
   });
 }
 export function dipSymbol(pins: PinDef[], title: string): SymbolGeom {
@@ -1040,9 +1040,9 @@ C({
       { name: 'TRIG', num: 2, bar: true },
       { name: 'OUT', num: 3 },
       { name: 'RESET', num: 4, bar: true },
-      { name: 'CTRL', num: 5 },
+      { name: 'CTRL', num: 5, optional: true },
       { name: 'THRES', num: 6 },
-      { name: 'DISCH', num: 7 },
+      { name: 'DISCH', num: 7, optional: true },
       { name: 'VCC', num: 8, role: 'power' },
     ]),
   params: [],
@@ -1064,14 +1064,14 @@ C({
   refPrefix: 'U',
   pins: () =>
     dipPins([
-      { name: 'OFS1', num: 1 },
+      { name: 'OFS1', num: 1, optional: true },
       { name: 'IN−', num: 2 },
       { name: 'IN+', num: 3 },
       { name: 'V−', num: 4, role: 'power' },
-      { name: 'OFS2', num: 5 },
+      { name: 'OFS2', num: 5, optional: true },
       { name: 'OUT', num: 6 },
       { name: 'V+', num: 7, role: 'power' },
-      { name: 'NC', num: 8 },
+      { name: 'NC', num: 8, optional: true },
     ]),
   params: [],
   symbol() {
@@ -1215,7 +1215,7 @@ C({
       { name: 'd', num: 2 },
       { name: 'COM', num: 3 },
       { name: 'c', num: 4 },
-      { name: 'dp', num: 5 },
+      { name: 'dp', num: 5, optional: true },
       { name: 'b', num: 6 },
       { name: 'a', num: 7 },
       { name: 'COM', num: 8 },

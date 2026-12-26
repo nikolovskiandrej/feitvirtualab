@@ -457,6 +457,16 @@ export class LogicChip extends Device {
     return a;
   }
 
+  /** an output reaches ground through the chip's own supply pins, whichever level it drives */
+  possibleDcEdges(): Array<[number, number]> {
+    const e = this.dcEdges();
+    if (!this.abstract) for (const k of this.outIdx) for (const s of [this.vccIdx, this.gndIdx]) if (s >= 0) e.push([k, s]);
+    return e;
+  }
+  possibleAnchors(): number[] {
+    return this.abstract ? this.outIdx.slice() : [];
+  }
+
   saveState(): unknown {
     return {
       st: JSON.parse(JSON.stringify(this.st)),
@@ -663,6 +673,9 @@ export class Timer555 extends Device {
       [7, 0],
       [7, 4],
     ];
+  }
+  possibleDcEdges(): Array<[number, number]> {
+    return [...this.dcEdges(), [2, 0], [2, 7], [6, 0]];
   }
   anchors(): number[] {
     return this.powered ? [2] : [];

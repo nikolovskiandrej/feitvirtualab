@@ -274,6 +274,17 @@ export abstract class Device {
     return [];
   }
   /**
+   * As `dcEdges`, for any state the device can take. Before the circuit is solved every junction and output is still
+   * off, so the check of the drawn circuit asks what can conduct, not what does.
+   */
+  possibleDcEdges(): Array<[number, number]> {
+    return this.dcEdges();
+  }
+  /** As `anchors`, for any state the device can take */
+  possibleAnchors(): number[] {
+    return this.anchors(null);
+  }
+  /**
    * Pins whose voltage to ground this device defines (driven outputs). A source is not one: it only ties its two
    * terminals together (`dcEdges`), so a floating source leaves its part of the circuit without a reference.
    */
@@ -361,6 +372,17 @@ export class Circuit {
 
   /** Recompute `anchored` from device DC edges and anchors at the solution in c.x. */
   computeAnchors(c: Ctx | null): void {
+    const { anchored, referenced } = this.reach((d) => d.dcEdges(), (d) => d.anchors(c));
+    this.anchored = anchored;
+    this.referenced = referenced;
+  }
+
+  /** 1 if the node can have a DC path to a reference in some state of the devices (changes nothing in the circuit) */
+  canBeReferenced(): Uint8Array {
+    return this.reach((d) => d.possibleDcEdges(), (d) => d.possibleAnchors()).referenced;
+  }
+
+  private reach(edges: (d: Device) => Array<[number, number]>, anchors: (d: Device) => number[]): { anchored: Uint8Array; referenced: Uint8Array } {
     const N = this.nodeNames.length;
     const G = N; // ground id in the union-find
     const parent = new Int32Array(N + 1);
@@ -375,7 +397,7 @@ export class Circuit {
     const id = (u: number) => (u < 0 || u >= N ? (u < 0 ? G : -1) : u);
     const anchorIds: number[] = [G];
     for (const d of this.devices) {
-      for (const [i, j] of d.dcEdges()) {
+      for (const [i, j] of edges(d)) {
         const a = id(d.pins[i]);
         const b = id(d.pins[j]);
         if (a < 0 || b < 0) continue;
@@ -383,7 +405,7 @@ export class Circuit {
         const rb = find(b);
         if (ra !== rb) parent[ra] = rb;
       }
-      for (const k of d.anchors(c)) {
+      for (const k of anchors(d)) {
         const a = id(d.pins[k]);
         if (a >= 0) anchorIds.push(a);
       }
@@ -392,11 +414,11 @@ export class Circuit {
     for (const a of anchorIds) rootAnch[find(a)] = 1;
     const out = new Uint8Array(N);
     for (let i = 0; i < N; i++) out[i] = rootAnch[find(i)];
-    this.anchored = out;
     const rootRef = rootAnch.slice();
     for (const r of this.domainRefs) rootRef[find(r)] = 1;
-    this.referenced = new Uint8Array(N);
-    for (let i = 0; i < N; i++) this.referenced[i] = rootRef[find(i)];
+    const referenced = new Uint8Array(N);
+    for (let i = 0; i < N; i++) referenced[i] = rootRef[find(i)];
+    return { anchored: out, referenced };
   }
 
   isAnchored(node: number): boolean {
