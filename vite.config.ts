@@ -73,7 +73,7 @@ export default defineConfig({
   plugins: [react(), cspPlugin, vendorPlugin],
   base: './',
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 2500 },
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 2500 },
   server: { port: 5173, strictPort: true },
   test: {
     environment: 'node',

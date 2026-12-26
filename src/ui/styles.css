@@ -2766,13 +2766,11 @@ code.lit {
   gap: 12px;
   flex-wrap: wrap;
 }
-.appbar-set > button,
-.appbar .appbar-acct button {
+.appbar-set > button {
   min-height: 32px;
   color: var(--shell-muted);
 }
-.appbar-set > button:hover:not(:disabled),
-.appbar .appbar-acct button:hover:not(:disabled) {
+.appbar-set > button:hover:not(:disabled) {
   color: var(--shell-ink);
   background: rgba(242, 240, 235, 0.08);
 }
@@ -3389,18 +3387,12 @@ h3.sub {
     order: 1;
     margin-left: auto;
   }
-  .appbar-acct {
-    order: 1;
-  }
   .appbar nav {
     order: 2;
     flex-basis: 100%;
   }
   .appbar-credit {
     order: 3;
-  }
-  .appbar .acct-name {
-    max-width: 9ch;
   }
   .lessons {
     grid-template-columns: minmax(0, 1fr);
@@ -3921,29 +3913,6 @@ select option {
   }
 }
 
-/* the account in the header */
-.appbar-acct {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 12px;
-  border-left: 1px solid rgba(242, 240, 235, 0.14);
-}
-.acct-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--shell-ink);
-  max-width: 16ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.acct-error {
-  font-size: 12px;
-  color: var(--bad);
-}
 .appbar {
   border-bottom: 1px solid var(--line2);
   box-shadow: none;

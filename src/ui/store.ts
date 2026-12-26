@@ -123,8 +123,6 @@ export interface State {
   /** time in the current bench result shown by the views while a slow circuit (clock ≤ 20 Hz) is replayed in real
    *  time; null when the views show the window average */
   playT: number | null;
-  /** the signed-in account (from /api/auth/session); null where the site runs without accounts (development, tests) */
-  auth: { user: string; role: string } | null;
   panels: { left: boolean; right: boolean; bottom: boolean; rightW: number; bottomH: number; leftW: number };
   rightTab: 'props' | 'guide' | 'instr';
   bottomTab: 'plots' | 'meas' | 'diag' | 'truth' | 'instr';
@@ -383,7 +381,6 @@ export const useStore = create<State>((set, get) => {
     bottomTab: 'plots',
     mobileTab: 'canvas',
     playT: null,
-    auth: null,
     announce: '',
     clipboard: null,
     webglFailed: false,

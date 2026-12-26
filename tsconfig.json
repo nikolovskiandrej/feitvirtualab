@@ -11,7 +11,6 @@
     "noImplicitOverride": false,
     "exactOptionalPropertyTypes": false,
     "resolveJsonModule": true,
-    "allowJs": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": false,

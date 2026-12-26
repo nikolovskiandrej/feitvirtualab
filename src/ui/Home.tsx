@@ -62,11 +62,10 @@ export function Home() {
     return !!ex && (m.done ?? 0) < ex.steps.length;
   });
   const unfinishedEx = unfinished ? lessonOf(unfinished.lesson) : null;
-  // the solved LD-6 and LD-7 walkthroughs are pinned first in the project list, only for the owner (a signed-in owner
-  // account, or a browser unlocked with the private link: owner.ts); a saved attempt is resumed from there. Elsewhere an
+  // the solved LD-6 and LD-7 walkthroughs are pinned first in the project list, only for the owner (a browser
+  // unlocked with the private link: owner.ts); a saved attempt is resumed from there. Elsewhere an
   // attempt opened from a shared link is an ordinary project.
-  const sessionOwner = useStore((s) => s.auth?.role === 'owner');
-  const owner = sessionOwner || isOwner();
+  const owner = isOwner();
   const pins = [LD6_SOLVED_ID, LD7_SOLVED_ID].map((id) => ({ id, ex: LESSON_BY_ID[id], meta: (metas ?? []).find((m) => m.lesson === id) })).filter((x) => !!x.ex);
   const projects = (metas ?? []).filter((m) => !owner || !pins.some((x) => x.id === m.lesson));
   const openSolved = async (pin: (typeof pins)[number]) => {
