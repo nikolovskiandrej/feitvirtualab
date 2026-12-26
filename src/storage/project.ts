@@ -1,9 +1,9 @@
 // Project file format, validation, migrations and checksummed export/import.
 // Imported files are data only: no field is ever evaluated or executed; sizes and values are bounded.
-import { CircuitDoc, defaultAnalysis, emptyDoc, newId } from '../circuit/doc';
+import { AnalysisSettings, CircuitDoc, defaultAnalysis, emptyDoc, newId } from '../circuit/doc';
 import { COMPONENT_BY_TYPE } from '../catalog/components';
-import { BenchDoc, defaultInstruments, emptyBench } from '../bench/benchdoc';
-import { BOARDS } from '../bench/boards';
+import { BenchDoc, BenchInstruments, BenchModule, defaultInstruments, emptyBench } from '../bench/benchdoc';
+import { BOARDS, MODULES } from '../bench/boards';
 import type { LessonProgress } from '../lessons/session';
 
 export const PROJECT_FORMAT = 'feit-vlab.project';
@@ -32,6 +32,8 @@ export interface Project {
    * 2026-12-07 have none; they are ordered by `updatedAt` instead.
    */
   rev?: number;
+  /** the browser tab (random id of its session) that made revision `rev`: tells two tabs editing one project apart */
+  by?: string;
 }
 
 /** the save revision of a project (0 for projects saved before revisions existed) */
@@ -130,7 +132,7 @@ export function validateBench(b: unknown, e: Errors = []): b is BenchDoc {
   }
   if (b.format !== 'feit-vlab.bench') e.push('bench: wrong format');
   if (!finite(b.version) || b.version > 1) e.push(`bench: unsupported version ${String(b.version)}`);
-  if (!str(b.board) || !(b.board as string in BOARDS)) e.push('bench: unknown board');
+  if (!str(b.board) || !Object.hasOwn(BOARDS, b.board)) e.push('bench: unknown board');
   if (!Array.isArray(b.parts) || b.parts.length > LIMITS.parts) e.push('bench: parts');
   if (!Array.isArray(b.wires) || b.wires.length > LIMITS.wires) e.push('bench: wires');
   if (e.length) return false;
@@ -147,6 +149,74 @@ export function validateBench(b: unknown, e: Errors = []): b is BenchDoc {
   return e.length === 0;
 }
 
+/**
+ * Settings read from a file, field by field: a value is taken only when it has the type of the default (numbers finite,
+ * lists of the same length), otherwise the default stays. So a damaged settings block can neither stop the project from
+ * opening nor reach the simulator or the views. Fields the defaults do not have are kept when they are plain values.
+ */
+function withDefaults<T>(def: T, x: unknown): T {
+  if (Array.isArray(def)) {
+    const list = Array.isArray(x) && x.length === def.length ? x : [];
+    return def.map((d, i) => (typeof list[i] === typeof d ? withDefaults(d, list[i]) : d)) as T;
+  }
+  if (isObj(def)) {
+    const src = isObj(x) ? x : {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(src)) if (!(k in def) && k !== '__proto__' && (finite(v) || typeof v === 'boolean' || str(v))) out[k] = v;
+    for (const [k, d] of Object.entries(def)) out[k] = withDefaults(d, src[k]);
+    return out as T;
+  }
+  if (typeof def === 'number') return (finite(x) ? x : def) as T;
+  if (typeof def === 'string') return (str(x) ? x : def) as T;
+  return (typeof x === typeof def ? x : def) as T;
+}
+const oneOf = <T,>(x: unknown, list: readonly T[], d: T): T => (list.includes(x as T) ? (x as T) : d);
+
+function readAnalysis(x: unknown): AnalysisSettings {
+  const d = defaultAnalysis();
+  const a = withDefaults(d, x);
+  a.kind = oneOf(a.kind, ['op', 'dcsweep', 'tran', 'ac', 'phasor', 'digital', 'bench'], d.kind);
+  a.ac.scale = oneOf(a.ac.scale, ['log', 'lin'], d.ac.scale);
+  a.startupLogic = oneOf(a.startupLogic, ['0', 'X'], d.startupLogic);
+  return a;
+}
+
+function readInstruments(x: unknown): BenchInstruments {
+  const d = defaultInstruments();
+  const i = withDefaults(d, x);
+  i.fgen.shape = oneOf(i.fgen.shape, ['sine', 'square', 'triangle'], d.fgen.shape);
+  i.fgen.route = oneOf(i.fgen.route, ['board', 'bnc'], d.fgen.route);
+  i.dio.dir = i.dio.dir.map((v) => oneOf(v, ['in', 'out'], 'in'));
+  i.dio.out = i.dio.out.map((v) => (v === 1 ? 1 : 0));
+  i.scope.mode = oneOf(i.scope.mode, ['yt', 'xy'], d.scope.mode);
+  for (const k of ['cpl1', 'cpl2'] as const) i.scope[k] = oneOf(i.scope[k], ['DC', 'AC', 'GND'], 'DC');
+  for (const k of ['tdiv', 'v1', 'v2'] as const) if (!(i.scope[k] > 0)) i.scope[k] = d.scope[k];
+  for (const k of ['pos1', 'pos2', 'tlevel'] as const) if (!finite(i.scope[k])) delete i.scope[k];
+  for (const k of ['src1', 'src2'] as const) if (!str(i.scope[k])) delete i.scope[k];
+  for (const k of ['on1', 'on2'] as const) if (typeof i.scope[k] !== 'boolean') delete i.scope[k];
+  if (i.scope.trig !== 1 && i.scope.trig !== 2) delete i.scope.trig;
+  if (i.scope.slope !== 'rise' && i.scope.slope !== 'fall') delete i.scope.slope;
+  return i;
+}
+
+/** modules and cables of a bench: known kinds only (anything else is left out) */
+function readModules(x: unknown): BenchModule[] {
+  if (!Array.isArray(x)) return [];
+  return x.slice(0, 16).flatMap((m): BenchModule[] => {
+    if (!isObj(m) || !str(m.id) || !str(m.module) || !Object.hasOwn(MODULES, m.module) || (m.at !== undefined && !str(m.at, 80))) return [];
+    const io: BenchModule['io'] = {};
+    if (isObj(m.io))
+      for (const [pin, g] of Object.entries(m.io).slice(0, 100))
+        if (isObj(g) && pin !== '__proto__')
+          io[pin] = { mode: oneOf(g.mode, ['off', 'out', 'in', 'pwm', 'adc'], 'off'), ...(g.value === 0 || g.value === 1 ? { value: g.value } : {}), ...(finite(g.duty) ? { duty: Math.min(100, Math.max(0, g.duty)) } : {}) };
+    return [{ id: m.id, module: m.module as BenchModule['module'], ...(m.at !== undefined ? { at: m.at as string } : {}), io }];
+  });
+}
+function readCables(x: unknown): BenchDoc['cables'] {
+  if (!Array.isArray(x)) return [];
+  return x.slice(0, 8).filter((c): c is BenchDoc['cables'][number] => isObj(c) && ['SCOPE_CH0', 'SCOPE_CH1', 'FGEN_BNC'].includes(String(c.from)) && ['BNC1', 'BNC2'].includes(String(c.to)));
+}
+
 /** bring an older (or partial) project to the current shape; reject newer versions */
 export function migrateProject(raw: unknown): { ok: true; project: Project } | { ok: false; errors: string[] } {
   const e: Errors = [];
@@ -157,7 +227,7 @@ export function migrateProject(raw: unknown): { ok: true; project: Project } | {
   const doc = raw.doc as Record<string, unknown>;
   if (isObj(doc)) {
     // fill fields introduced after the first drafts
-    doc.analysis = { ...defaultAnalysis(), ...(isObj(doc.analysis) ? doc.analysis : {}) };
+    doc.analysis = readAnalysis(doc.analysis);
     doc.instruments = isObj(doc.instruments) ? doc.instruments : {};
     doc.probes = Array.isArray(doc.probes) ? doc.probes : [];
     doc.junctions = Array.isArray(doc.junctions) ? doc.junctions : [];
@@ -168,10 +238,10 @@ export function migrateProject(raw: unknown): { ok: true; project: Project } | {
   if (raw.bench !== null && raw.bench !== undefined) {
     const b = raw.bench as Record<string, unknown>;
     if (isObj(b)) {
-      b.instruments = { ...defaultInstruments(), ...(isObj(b.instruments) ? b.instruments : {}) };
-      b.modules = Array.isArray(b.modules) ? b.modules : [];
-      b.cables = Array.isArray(b.cables) ? b.cables : [];
-      b.power = isObj(b.power) ? b.power : { workstation: false, board: false };
+      b.instruments = readInstruments(b.instruments);
+      b.modules = readModules(b.modules);
+      b.cables = readCables(b.cables);
+      b.power = withDefaults({ workstation: false, board: false }, b.power);
       b.revision = finite(b.revision) ? b.revision : 0;
     }
     validateBench(b, e);
@@ -191,6 +261,7 @@ export function migrateProject(raw: unknown): { ok: true; project: Project } | {
     lesson: validLesson(raw.lesson) ? (raw.lesson as unknown as LessonProgress) : undefined,
   };
   if (Number.isSafeInteger(raw.rev) && (raw.rev as number) >= 0) project.rev = raw.rev as number;
+  if (str(raw.by, 40)) project.by = raw.by;
   return { ok: true, project };
 }
 
@@ -256,5 +327,6 @@ export async function importProject(text: string): Promise<ImportResult> {
   p.id = newId('prj');
   p.updatedAt = new Date().toISOString();
   p.rev = 0; // a new project in this browser: its save history starts here
+  delete p.by;
   return { ok: true, project: p, warnings };
 }

@@ -1,9 +1,9 @@
 // @ts-check
 // Sign-in functions (Vercel Functions, Node runtime): POST /api/auth/login, POST /api/auth/logout, GET /api/auth/session.
 // The sign-in page posts JSON (or, without JavaScript, an ordinary form). Answers never say whether the user name or
-// the password was wrong; every failure waits a little and counts against the rate limit.
+// the password was wrong; every attempt counts against the rate limit until it succeeds, and a failure waits a little.
 import { DUMMY_HASH, verifyPassword } from './password.js';
-import { blockedFor, recordFailure, recordSuccess, storeFor } from './ratelimit.js';
+import { recordSuccess, storeFor, takeAttempt } from './ratelimit.js';
 import { clearedCookie, clearedMarker, markerCookie, newSession, passwordVersion, secretOk, sessionCookie } from './token.js';
 import { findUser, normUser, usersFrom } from './users.js';
 import { sessionOf } from './gate.js';
@@ -88,13 +88,12 @@ export async function login(request, env, o = {}) {
   const store = o.store ?? storeFor(env);
   const ip = clientIp(request);
   const key = normUser(name);
-  const wait = await blockedFor(store, ip, key);
+  const wait = await takeAttempt(store, ip, key);
   if (wait) return reply(body.json, 429, { error: 'rate', retryAfter: wait }, back('rate'), { 'Retry-After': String(wait) });
   const user = findUser(env.AUTH_USERS, name);
   // the same scrypt work whether or not the user exists
   const ok = (await verifyPassword(password, user?.h ?? DUMMY_HASH)) && !!user;
   if (!ok || !user) {
-    await recordFailure(store, ip, key);
     await (o.delay ?? failDelay)();
     return reply(body.json, 401, { error: 'invalid' }, back('invalid'));
   }

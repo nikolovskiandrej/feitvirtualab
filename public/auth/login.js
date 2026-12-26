@@ -69,7 +69,8 @@
   }
 
   // the address to open after signing in: ?next= (from the server) plus the #fragment the browser kept
-  const safe = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') && !n.startsWith('/login') && !n.startsWith('/api/') ? n : '/');
+  // (control characters are refused: browsers drop a tab or a line break, so “/<tab>/host” would mean “//host”)
+  const safe = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !/[\\\u0000-\u001f]/.test(n) && !n.startsWith('/login') && !n.startsWith('/api/') ? n : '/');
   const nextUrl = () => safe(params.get('next') || '/') + (location.hash && location.hash.length < 512 ? location.hash : '');
   $('next').value = safe(params.get('next') || '/');
 

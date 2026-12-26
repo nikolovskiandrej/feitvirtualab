@@ -2,11 +2,12 @@
 // source of truth; selection, tools, panel sizes and simulation results are view state and never persisted in it.
 import { create } from 'zustand';
 import type { CircuitDoc, ParamValue, Rot } from '../circuit/doc';
+import { newId } from '../circuit/doc';
 import type { BenchDoc } from '../bench/benchdoc';
 import { benchToCircuit } from '../bench/benchdoc';
 import type { BoardId, ModuleId } from '../bench/boards';
 import { newProject, Project, revOf } from '../storage/project';
-import { saveProject, setSetting, getSetting, listExercises } from '../storage/db';
+import { SaveConflict, saveProject, setSetting, getSetting, listExercises } from '../storage/db';
 import { clearJournal, journalIsNewer, readJournal, writeJournal } from '../storage/journal';
 import type { AnalysisResult, RunKind } from '../sim/run';
 import { suggestKind } from '../sim/run';
@@ -97,6 +98,8 @@ export interface State {
   project: Project | null;
   saveState: 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
   saveError?: string;
+  /** the open project was also changed in another tab: this tab goes on in a copy (shown next to the save state) */
+  saveNote?: string;
   /** projects whose last changes were recovered from the crash journal at start-up (shown on the home screen) */
   recovered: Array<{ id: string; title: string }>;
   /** journal entries that could not be applied at start-up (storage unavailable); they are retried at the next start */
@@ -235,8 +238,10 @@ export function requestFor(p: Project, view: View, kind?: RunKind): { target: '2
   return { target: '2d', kind: k, doc: p.doc, revision: p.doc.revision };
 }
 
-/** highest save revision known to be committed to IndexedDB, per project id (drives the save indicator) */
+/** highest save revision known to be in IndexedDB, per project id: committed by this tab or read when it was opened */
 const committed = new Map<string, number>();
+/** this tab's session, stamped on its revisions (`Project.by`) */
+const TAB_ID = newId('tab');
 
 export const useStore = create<State>((set, get) => {
   /** the open project as it is stored: the lesson progress folded in, stamped now */
@@ -252,7 +257,7 @@ export const useStore = create<State>((set, get) => {
     if (!p) return;
     // every change marked for saving gets the next save revision and is journaled synchronously: a reload, a closed
     // tab or a crash before the autosave below commits loses nothing (main.tsx folds the journal back at start-up)
-    set({ project: { ...p, rev: revOf(p) + 1 }, saveState: 'dirty' });
+    set({ project: { ...p, rev: revOf(p) + 1, by: TAB_ID }, saveState: 'dirty' });
     const snap = forSave();
     if (snap) writeJournal(snap);
     if (saveTimer) clearTimeout(saveTimer);
@@ -266,17 +271,35 @@ export const useStore = create<State>((set, get) => {
     const rev = revOf(toSave);
     set({ saveState: 'saving' });
     try {
-      await saveProject(toSave);
+      await saveProject(toSave, committed.get(toSave.id));
       committed.set(toSave.id, Math.max(committed.get(toSave.id) ?? -1, rev));
       // only this revision (or older) is now durable: an entry for an edit made during the save stays
       clearJournal(toSave.id, rev);
       const cur = get().project;
       if (cur?.id === toSave.id) set({ saveState: revOf(cur) <= rev ? 'saved' : get().saveState === 'saving' ? 'saving' : 'dirty', saveError: undefined });
     } catch (e) {
+      if (e instanceof SaveConflict) return void (await saveAsCopy(toSave));
       const cur = get().project;
       // the failure of an older save after a newer one committed changes nothing
       if (cur?.id === toSave.id && (committed.get(toSave.id) ?? -1) < revOf(cur)) set({ saveState: 'error', saveError: e instanceof Error ? e.message : String(e) });
     }
+  };
+
+  /** another tab saved newer work under the same project: keep both, and continue here in a copy */
+  const saveAsCopy = async (mine: Project) => {
+    const id = newId('prj');
+    const copy = (p: Project): Project => ({ ...p, id, title: `${p.title} (${get().locale === 'mk' ? 'копија' : 'copy'})`.slice(0, 120) });
+    clearJournal(mine.id, revOf(mine));
+    const cur = get().project;
+    if (cur?.id === mine.id) {
+      set({ project: copy(cur), saveNote: t('savedAsCopy') });
+      get().say(t('savedAsCopy'));
+      markDirty();
+      await get().saveNow();
+    } else
+      await saveProject(copy(mine)).catch(() => {
+        writeJournal(copy(mine)); // stored at the next start
+      });
   };
 
   const afterEdit = () => {
@@ -388,7 +411,14 @@ export const useStore = create<State>((set, get) => {
       const j = readJournal(opened.id);
       const fromJournal = !!j && journalIsNewer(j, opened);
       const p = fromJournal ? j! : opened;
+      // a direct link can replace an open project: its last edits are saved first (read before the state changes)
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        void persist();
+      }
       stopRuns();
+      stopCheckTimer();
+      committed.set(opened.id, Math.max(committed.get(opened.id) ?? 0, revOf(opened)));
       set({
         project: p,
         screen: 'work',
@@ -405,6 +435,8 @@ export const useStore = create<State>((set, get) => {
         rightTab: 'props',
         bottomTab: p.bench ? 'instr' : 'plots',
         saveState: 'saved',
+        saveError: undefined,
+        saveNote: undefined,
       });
       if (p.lesson) {
         const ex = findExercise(p.lesson.exerciseId, get().custom);
@@ -421,6 +453,7 @@ export const useStore = create<State>((set, get) => {
         clearTimeout(saveTimer);
         void persist(); // reads the project synchronously, before it is cleared below
       }
+      stopCheckTimer();
       stopRuns();
       set({ screen: 'home', project: null, lesson: null });
     },
@@ -601,6 +634,7 @@ export const useStore = create<State>((set, get) => {
         return;
       }
       const progress = { ...newProgress(ex, mode), ...(p.lesson ?? {}), mode } as LessonProgress;
+      progress.step = Math.max(0, Math.floor(progress.step)); // a value from a file
       set({
         lesson: { ex, progress, view: Math.min(progress.step, ex.steps.length - 1), last: null, busy: null, demoUndo: null, note: null, error: null, reference: null, showRef: false },
         rightTab: 'guide',
@@ -680,11 +714,12 @@ export const useStore = create<State>((set, get) => {
       // action. It does not mark the panel busy, so no button is disabled under the learner's pointer.
       if (silent && (L.busy || L.progress.mode !== 'practice' || L.view !== L.progress.step || !step.check || !STRUCTURAL.has(step.kind) || L.progress.done[step.id])) return;
       const seq = ++checkSeq;
+      const pid = get().project?.id;
       const rev = editRev(get().project);
       if (!silent) set({ lesson: { ...L, busy: 'evaluate', error: null } });
       const res = await lessonWorker.call({ op: 'evaluate', ex: L.ex, progress: L.progress, work: w, idx: L.view, lastRun: get().run.last ?? null });
       const cur = get().lesson;
-      if (!cur || cur.ex.id !== L.ex.id) return;
+      if (!cur || cur.ex.id !== L.ex.id || get().project?.id !== pid) return;
       // a background result is stale once a newer check started or the learner moved on, edited or started an action
       if (silent && (seq !== checkSeq || cur.view !== L.view || cur.busy || editRev(get().project) !== rev)) return;
       if (!res.ok || res.op !== 'evaluate') {
@@ -716,11 +751,12 @@ export const useStore = create<State>((set, get) => {
       const res = await lessonWorker.call({ op: 'demo', ex: L.ex, progress: { ...L.progress, step: L.view }, work: w, idx: L.view });
       const cur = get().lesson;
       const pr = get().project;
-      if (!cur || !pr) return;
+      if (!cur || !pr || pr.id !== p.id) return; // closed or replaced meanwhile: the result belongs to the other project
       if (!res.ok || res.op !== 'demo') {
         set({ lesson: { ...cur, busy: null, error: res.ok ? 'unexpected' : res.error } });
         return;
       }
+      if (editRev(pr) !== editRev(p)) return get().demo(); // edited meanwhile: performed again on the current work
       pushUndo();
       const keepStep = cur.progress.step;
       set({
@@ -744,11 +780,12 @@ export const useStore = create<State>((set, get) => {
     async recordTable(table) {
       const L = get().lesson;
       const w = workOf();
+      const pid = get().project?.id;
       if (!L || !w) return;
       set({ lesson: { ...L, busy: 'record', error: null, note: null } });
       const res = await lessonWorker.call({ op: 'record', ex: L.ex, progress: L.progress, work: w, table });
       const cur = get().lesson;
-      if (!cur) return;
+      if (!cur || get().project?.id !== pid) return;
       if (!res.ok || res.op !== 'record') {
         set({ lesson: { ...cur, busy: null, error: res.ok ? 'unexpected' : res.error } });
         return;
@@ -777,7 +814,7 @@ export const useStore = create<State>((set, get) => {
       set({ lesson: { ...L, busy: 'reference' } });
       const res = await lessonWorker.call({ op: 'reference', ex: L.ex });
       const cur = get().lesson;
-      if (!cur) return;
+      if (!cur || cur.ex.id !== L.ex.id) return;
       set({ lesson: { ...cur, busy: null, reference: res.ok && res.op === 'reference' ? res.works : null, error: res.ok ? cur.error : res.error } });
     },
   };

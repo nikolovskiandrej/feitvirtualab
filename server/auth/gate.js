@@ -6,11 +6,11 @@
 import { findUser } from './users.js';
 import { passwordVersion, readCookie, refreshed, secretOk, sessionCookie, verifySession } from './token.js';
 
-const PUBLIC = new Set(['/login', '/login.html', '/favicon.svg', '/robots.txt', '/api/auth/login', '/api/auth/logout', '/api/auth/session']);
-const PUBLIC_PREFIX = ['/auth/'];
+// compared with the address exactly as it was requested (never decoded), so no spelling of another path can match
+const PUBLIC = new Set(['/login', '/login.html', '/auth/login.css', '/auth/login.js', '/favicon.svg', '/robots.txt', '/api/auth/login', '/api/auth/logout', '/api/auth/session']);
 
 export function isPublic(/** @type {string} */ path) {
-  return PUBLIC.has(path) || PUBLIC_PREFIX.some((p) => path.startsWith(p) && !path.includes('..'));
+  return PUBLIC.has(path);
 }
 
 /** a page load (rather than a script, image or data request) */
@@ -43,7 +43,7 @@ export async function sessionOf(request, env, nowS = Math.floor(Date.now() / 100
  */
 export async function gate(request, env, next, nowS = Math.floor(Date.now() / 1000)) {
   const url = new URL(request.url);
-  const path = decodeURIComponent(url.pathname);
+  const path = url.pathname;
   if (isPublic(path)) return next();
   if (!secretOk(env.AUTH_SECRET)) {
     return new Response('Virtual Lab: најавувањето не е поставено на серверот (AUTH_SECRET, AUTH_USERS). / Sign-in is not configured on the server.', { status: 503, headers: { ...NO_STORE, 'Content-Type': 'text/plain; charset=utf-8' } });

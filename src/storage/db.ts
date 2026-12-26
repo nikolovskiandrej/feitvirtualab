@@ -58,7 +58,17 @@ function idb(): IDBFactory {
 
 export function openDb(): Promise<IDBDatabase> {
   if (dbp) return dbp;
-  dbp = new Promise((resolve, reject) => {
+  const opening = connect();
+  dbp = opening;
+  // a failed attempt is not remembered: the next save (or “Retry”) opens the database again
+  opening.catch(() => {
+    if (dbp === opening) dbp = null;
+  });
+  return opening;
+}
+
+function connect(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
     const req = idb().open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -79,12 +89,15 @@ export function openDb(): Promise<IDBDatabase> {
         req.result.close();
         dbp = null;
       };
+      // closed by the browser (storage cleared, disk error): the next use opens it again
+      req.result.onclose = () => {
+        dbp = null;
+      };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('database upgrade blocked by another tab'));
   });
-  return dbp;
 }
 
 /** for tests: forget the cached connection */
@@ -108,14 +121,39 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
+/** the stored copy was changed by another tab since this one read it; nothing was written */
+export class SaveConflict extends Error {
+  constructor() {
+    super('the project was changed in another tab');
+    this.name = 'SaveConflict';
+  }
+}
+
 /**
  * Store a project. Resolves when the transaction has committed with strict durability (flushed to disk where the
  * browser supports it): only then may the autosave report "saved" and drop the crash-journal entry it covers.
+ * `base` is the newest stored revision this tab knows of: when the stored copy is newer and was made by another tab,
+ * the save is refused with `SaveConflict` (compared and written in one transaction) instead of overwriting that work.
  */
-export async function saveProject(p: Project): Promise<void> {
+export async function saveProject(p: Project, base?: number): Promise<void> {
   // round-trip through JSON: stored data is plain (no class instances, no functions)
   const plain = JSON.parse(JSON.stringify(p)) as Project;
-  await tx('projects', 'readwrite', (s) => s.put(plain), 'strict');
+  let conflict = false;
+  await tx<unknown>(
+    'projects',
+    'readwrite',
+    (s) => {
+      if (base === undefined) return void s.put(plain);
+      const r = s.get(p.id) as IDBRequest<Project | undefined>;
+      r.onsuccess = () => {
+        const cur = r.result;
+        conflict = !!cur && (cur.rev ?? 0) > base && cur.by !== plain.by;
+        if (!conflict) s.put(plain);
+      };
+    },
+    'strict',
+  );
+  if (conflict) throw new SaveConflict();
 }
 
 export async function loadProject(id: string): Promise<Project | null> {
@@ -130,7 +168,7 @@ export async function listProjects(): Promise<ProjectMeta[]> {
   const all = (await tx<Project[]>('projects', 'readonly', (s) => s.getAll() as IDBRequest<Project[]>)) ?? [];
   return all
     .map((p) => ({ id: p.id, title: p.title, updatedAt: p.updatedAt, view: p.view, lesson: p.lesson?.exerciseId, done: p.lesson ? Object.keys(p.lesson.done ?? {}).length : undefined, board: p.bench?.board }))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 
 export async function deleteProject(id: string): Promise<void> {

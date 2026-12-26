@@ -7,7 +7,7 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from '../../server/auth/pass
 import { IDLE_S, MAX_S, newSession, passwordVersion, readCookie, refreshed, SESSION_COOKIE, sessionCookie, signSession, verifySession } from '../../server/auth/token.js';
 import { gate, isPublic } from '../../server/auth/gate.js';
 import { login, logout, safeNext, session } from '../../server/auth/handlers.js';
-import { blockedFor, MAX_USER, MemoryStore, RedisRestStore, recordFailure, WINDOW_MS } from '../../server/auth/ratelimit.js';
+import { blockedFor, MAX_IP, MAX_USER, MemoryStore, RedisRestStore, takeAttempt, WINDOW_MS } from '../../server/auth/ratelimit.js';
 import { findUser, usersFrom } from '../../server/auth/users.js';
 
 const SECRET = 'test-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
@@ -107,6 +107,8 @@ describe('the access gate', () => {
     for (const p of ['/login', '/login.html', '/auth/login.css', '/auth/login.js', '/favicon.svg', '/api/auth/login', '/api/auth/session']) expect((await gate(req(p), ENV, next)).status, p).toBe(299);
     expect(isPublic('/auth/../assets/index.js')).toBe(false);
     expect(isPublic('/loginx')).toBe(false);
+    // no other spelling of a path is public, and a malformed address is refused rather than crashing the gate
+    for (const p of ['/auth/..%2fassets/index.js', '/auth/%252e%252e/assets/index.js', '/auth/secret.json', '/%6cogin', '/%', '/%E0%A4%A']) expect((await gate(req(p, { dest: 'script' }), ENV, next)).status, p).toBe(401);
   });
   it('a valid session passes everything', async () => {
     const t = await valid();
@@ -172,7 +174,7 @@ describe('sign-in, session and sign-out functions', () => {
   it('the limit ends after the window', async () => {
     let t = 1_000_000;
     const store = new MemoryStore(() => t);
-    for (let i = 0; i < MAX_USER; i++) await recordFailure(store, 'ip', 'tester');
+    for (let i = 0; i < MAX_USER; i++) expect(await takeAttempt(store, 'ip', 'tester')).toBeNull();
     expect(await blockedFor(store, 'ip', 'tester')).toBeGreaterThan(0);
     t += WINDOW_MS + 1;
     expect(await blockedFor(store, 'ip', 'tester')).toBeNull();
@@ -185,6 +187,7 @@ describe('sign-in, session and sign-out functions', () => {
         calls.push(cmd);
         if (cmd === 'SET') return { result: db.has(key) ? null : (db.set(key, 0), 'OK') };
         if (cmd === 'INCR') return { result: db.set(key, (db.get(key) ?? 0) + 1).get(key) };
+        if (cmd === 'DECR') return { result: db.set(key, (db.get(key) ?? 0) - 1).get(key) };
         if (cmd === 'GET') return { result: db.has(key) ? String(db.get(key)) : null };
         if (cmd === 'PTTL') return { result: db.has(key) ? 60_000 : -2 };
         if (cmd === 'DEL') return { result: Number(db.delete(key)) };
@@ -193,16 +196,26 @@ describe('sign-in, session and sign-out functions', () => {
       return new Response(JSON.stringify(out), { status: 200 });
     }) as unknown as typeof fetch;
     const store = new RedisRestStore('https://kv.example/', 'tok', f);
-    for (let i = 0; i < MAX_USER; i++) await recordFailure(store, 'ip', 'tester');
+    for (let i = 0; i < MAX_USER; i++) expect(await takeAttempt(store, 'ip', 'tester')).toBeNull();
     expect(await blockedFor(store, 'ip', 'tester')).toBe(60);
     expect(calls).toContain('INCR');
+  });
+  it('a burst of simultaneous attempts tests no more passwords than the limit', async () => {
+    const store = new MemoryStore();
+    const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => login(post({ username: 'Tester', password: `guess-${i}` }), ENV, { store, delay: noDelay })));
+    expect(answers.filter((r) => r.status === 401)).toHaveLength(MAX_USER);
+    expect(answers.filter((r) => r.status === 429)).toHaveLength(12 - MAX_USER);
+  });
+  it('successful sign-ins from one address (a classroom behind one router) never add up to the limit', async () => {
+    const store = new MemoryStore();
+    for (let i = 0; i < MAX_IP + 3; i++) expect((await login(post({ username: 'Tester', password: PW }), ENV, { store, delay: noDelay })).status).toBe(200);
   });
   it('refuses cross-site posts and keeps `next` on this site', async () => {
     const r = await login(post({ username: 'Tester', password: PW }, { origin: 'https://evil.example' }), ENV, { store: new MemoryStore(), delay: noDelay });
     expect(r.status).toBe(403);
     const s = await login(post({ username: 'Tester', password: PW }, { 'sec-fetch-site': 'cross-site' }), ENV, { store: new MemoryStore(), delay: noDelay });
     expect(s.status).toBe(403);
-    for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)', '/login?next=/x', '/api/auth/logout', 42]) expect(safeNext(bad)).toBe('/');
+    for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)', '/login?next=/x', '/api/auth/logout', '/\t/evil.example', '/\n/evil.example', 42]) expect(safeNext(bad)).toBe('/');
     expect(safeNext('/#/library')).toBe('/#/library');
   });
   it('an ordinary form post (no JavaScript) is answered with redirects', async () => {

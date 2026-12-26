@@ -31,6 +31,7 @@ const S = {
   saved: ['Зачувано', 'Saved'],
   saving: ['Се зачувува…', 'Saving…'],
   saveFailed: ['Зачувувањето не успеа', 'Save failed'],
+  savedAsCopy: ['Проектот е изменет и во друг таб. Оваа верзија е зачувана како посебна копија.', 'The project was also changed in another tab. This version is saved as a separate copy.'],
   recoveredTitle: ['Вратени се незачуваните промени', 'Unsaved changes were recovered'],
   recoveredBody: [
     'Последните промени не стигнаа да се зачуваат пред страницата да се освежи или затвори. Вратени се од резервната копија во овој прелистувач и сега се зачувани:',

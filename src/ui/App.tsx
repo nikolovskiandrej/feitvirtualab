@@ -240,6 +240,7 @@ function StatusBar() {
   const run = useStore((s) => s.run);
   const saveState = useStore((s) => s.saveState);
   const saveError = useStore((s) => s.saveError);
+  const saveNote = useStore((s) => s.saveNote);
   const view = useStore((s) => s.view);
   const locale = useStore((s) => s.locale) as Locale;
   const stale = isStale({ run, project });
@@ -286,6 +287,11 @@ function StatusBar() {
         </span>
       )}
       <span className="spacer" />
+      {saveNote ? (
+        <span className="save-note" data-testid="save-note" role="status">
+          {saveNote}
+        </span>
+      ) : null}
       <span className={`save-${saveState}`} data-testid="save-state">
         {saveState === 'saving' ? t('saving') : saveState === 'saved' ? `✓ ${t('saved')}` : saveState === 'error' ? `⚠ ${t('saveFailed')}: ${saveError ?? ''}` : saveState === 'dirty' ? '•' : ''}
       </span>

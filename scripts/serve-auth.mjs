@@ -2,14 +2,14 @@
 // @ts-check
 // The built site (dist/) behind the same sign-in gateway as on Vercel (middleware.js → server/auth/gate.js and the
 // /api/auth/* functions), for checking the private site locally and for the browser tests of the sign-in
-// (tests/e2e/auth/). It reads AUTH_SECRET and AUTH_USERS from the environment, like the deployment.
+// (tests/e2e-auth/). It reads AUTH_SECRET and AUTH_USERS from the environment, like the deployment.
 //
 //   AUTH_SECRET=… AUTH_USERS='[…]' node scripts/serve-auth.mjs [port]      (default 4180)
 //
 // Plain HTTP on localhost: the cookie is `Secure`, which browsers accept on http://localhost.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { gate } from '../server/auth/gate.js';
 import { login, logout, session } from '../server/auth/handlers.js';
 
@@ -26,7 +26,7 @@ const next = (init) => new Response(null, { headers: { ...(init?.headers ?? {}),
 async function file(path) {
   const rel = path === '/' ? '/index.html' : path === '/login' ? '/login.html' : path;
   const abs = normalize(join(ROOT, rel));
-  if (!abs.startsWith(ROOT)) return null;
+  if (!abs.startsWith(ROOT + sep)) return null;
   try {
     const st = await stat(abs);
     if (!st.isFile()) return null;
@@ -71,7 +71,13 @@ createServer(async (req, res) => {
     if (path === '/api/auth/login') return send(await login(request, env), add);
     if (path === '/api/auth/logout') return send(await logout(request), add);
     if (path === '/api/auth/session') return send(await session(request, env), add);
-    const f = await file(decodeURIComponent(path));
+    let name = '';
+    try {
+      name = decodeURIComponent(path);
+    } catch {
+      /* a malformed address names no file */
+    }
+    const f = name ? await file(name) : null;
     if (!f) return send(new Response('Not found', { status: 404 }), add);
     res.writeHead(200, { 'content-type': f.type, 'x-content-type-options': 'nosniff', ...(f.html ? { 'cache-control': 'no-store' } : {}), ...add });
     res.end(req.method === 'HEAD' ? undefined : f.body);

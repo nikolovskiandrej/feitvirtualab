@@ -9,7 +9,7 @@ export const WINDOW_MS = 15 * 60 * 1000;
 export const MAX_USER = 5;
 export const MAX_IP = 20;
 
-/** @typedef {{ count(key: string): Promise<{ n: number; ttlMs: number }>; hit(key: string, windowMs: number): Promise<{ n: number; ttlMs: number }>; reset(key: string): Promise<void> }} Store */
+/** @typedef {{ count(key: string): Promise<{ n: number; ttlMs: number }>; hit(key: string, windowMs: number): Promise<{ n: number; ttlMs: number }>; undo(key: string): Promise<void>; reset(key: string): Promise<void> }} Store */
 
 /** @implements {Store} */
 export class MemoryStore {
@@ -34,6 +34,11 @@ export class MemoryStore {
     this.m.set(key, e);
     if (this.m.size > 10000) for (const [k, v] of this.m) if (v.until <= t) this.m.delete(k);
     return { n: e.n, ttlMs: e.until - t };
+  }
+  /** @param {string} key */
+  async undo(key) {
+    const e = this.m.get(key);
+    if (e && e.n > 0) e.n--;
   }
   /** @param {string} key */
   async reset(key) {
@@ -67,6 +72,12 @@ export class RedisRestStore {
     return { n: Number(i.result) || 0, ttlMs: Math.max(0, Number(t.result ?? 0) || 0) };
   }
   /** @param {string} key */
+  async undo(key) {
+    // only a counter that still exists is lowered (DECR on a missing key would create one without an end)
+    const { n } = await this.count(key);
+    if (n > 0) await this.pipe([['DECR', key]]);
+  }
+  /** @param {string} key */
   async reset(key) {
     await this.pipe([['DEL', key]]);
   }
@@ -92,11 +103,23 @@ export async function blockedFor(/** @type {Store} */ store, /** @type {string} 
   return null;
 }
 
-export async function recordFailure(/** @type {Store} */ store, /** @type {string} */ ip, /** @type {string} */ user) {
+/**
+ * Count an attempt BEFORE the password is checked: requests sent at the same moment each take their own place in the
+ * limit, so a burst cannot test more passwords than the limit allows. Null when the attempt may go on, else the
+ * seconds to wait. A successful sign-in gives its place back (`recordSuccess`).
+ */
+export async function takeAttempt(/** @type {Store} */ store, /** @type {string} */ ip, /** @type {string} */ user) {
+  const wait = await blockedFor(store, ip, user);
+  if (wait) return wait;
   const k = keysOf(ip, user);
-  await Promise.all([store.hit(k.user, WINDOW_MS), store.hit(k.ip, WINDOW_MS)]);
+  const [u, a] = await Promise.all([store.hit(k.user, WINDOW_MS), store.hit(k.ip, WINDOW_MS)]);
+  if (u.n <= MAX_USER && a.n <= MAX_IP) return null;
+  await Promise.all([store.undo(k.user), store.undo(k.ip)]);
+  return Math.ceil((u.n > MAX_USER ? u.ttlMs : a.ttlMs) / 1000) || 1;
 }
 
+/** the attempt was a successful sign-in: it does not count, and earlier mistakes of this user are forgotten */
 export async function recordSuccess(/** @type {Store} */ store, /** @type {string} */ ip, /** @type {string} */ user) {
-  await store.reset(keysOf(ip, user).user);
+  const k = keysOf(ip, user);
+  await Promise.all([store.reset(k.user), store.undo(k.ip)]);
 }

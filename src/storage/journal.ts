@@ -15,7 +15,7 @@
 // is read the same way.
 import type { Project } from './project';
 import { migrateProject, PROJECT_VERSION, revOf } from './project';
-import { loadProject, saveProject } from './db';
+import { deleteProject, loadProject, saveProject } from './db';
 
 export const JOURNAL_PREFIX = 'feit-vlab:journal:';
 /** the one key written by builds before 2026-12-07 (value: the bare project) */
@@ -77,6 +77,12 @@ export function clearJournal(id: string, savedRev: number): void {
   } catch {
     /* storage disabled */
   }
+}
+
+/** delete a project for good: with its journal entry, which would otherwise bring it back at the next start */
+export async function removeProject(id: string): Promise<void> {
+  await deleteProject(id);
+  clearJournal(id, Number.MAX_SAFE_INTEGER);
 }
 
 /** is the journal copy newer than the stored one? revisions when both have one, otherwise the save time */

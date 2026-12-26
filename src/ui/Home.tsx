@@ -9,8 +9,9 @@ import { LD6_SOLVED_ID } from '../lessons/library/ld6solved';
 import { LD7_SOLVED_ID } from '../lessons/library/ld7solved';
 import { isOwner } from './owner';
 import type { Exercise } from '../lessons/schema';
-import { deleteDraft, deleteProject, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
+import { deleteDraft, DraftMeta, listDrafts, listProjects, loadProject, ProjectMeta, putExercise, putAttachment } from '../storage/db';
 import { exportProject, importProject, Project } from '../storage/project';
+import { removeProject } from '../storage/journal';
 import { describeExercise, importExercise, ImportedAttachment } from '../storage/exerciseFile';
 import { downloadText, readTextFile, safeName } from './files';
 import { APP_VERSION } from '../version';
@@ -349,7 +350,7 @@ export function Home() {
                     <span className="spacer" />
                     <span className="badge ok">{mk ? 'решена вежба' : 'solved lab'}</span>
                     {solvedMeta ? (
-                      <button className="mini" onClick={() => void deleteProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
+                      <button className="mini" onClick={() => void removeProject(solvedMeta.id).then(() => refresh())} data-testid="solved-restart">
                         {mk ? 'Почни одново' : 'Start over'}
                       </button>
                     ) : null}
@@ -374,7 +375,7 @@ export function Home() {
                   <button
                     className="mini danger"
                     onClick={() =>
-                      void deleteProject(m.id).then(() => {
+                      void removeProject(m.id).then(() => {
                         setConfirmDel(null);
                         void refresh();
                       })
