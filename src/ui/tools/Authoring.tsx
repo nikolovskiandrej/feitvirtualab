@@ -210,11 +210,11 @@ function TrInput({ label, value, onChange, area }: { label: string; value: Tr | 
 
 /** list of bilingual lines (objectives, hints) edited as two textareas */
 function TrLines({ label, value, onChange }: { label: string; value: Tr[]; onChange: (v: Tr[]) => void }) {
-  const mk = value.map((x) => x.mk).join('\n');
-  const en = value.map((x) => x.en).join('\n');
-  const set = (m: string, e: string) => {
-    const a = m.split('\n');
-    const b = e.split('\n');
+  const mk = useRef<HTMLTextAreaElement | null>(null);
+  const en = useRef<HTMLTextAreaElement | null>(null);
+  const set = () => {
+    const a = (mk.current?.value ?? '').split('\n');
+    const b = (en.current?.value ?? '').split('\n');
     const n = Math.max(a.length, b.length);
     const out: Tr[] = [];
     for (let i = 0; i < n; i++) if ((a[i] ?? '').trim() || (b[i] ?? '').trim()) out.push({ mk: a[i] ?? '', en: b[i] ?? '' });
@@ -224,19 +224,44 @@ function TrLines({ label, value, onChange }: { label: string; value: Tr[]; onCha
     <div className="trinput">
       <span className="lbl">{label}</span>
       <label>
-        МК <textarea rows={3} defaultValue={mk} onBlur={(e) => set(e.target.value, en)} />
+        МК <textarea ref={mk} rows={3} defaultValue={value.map((x) => x.mk).join('\n')} onBlur={set} />
       </label>
       <label>
-        EN <textarea rows={3} defaultValue={en} onBlur={(e) => set(mk, e.target.value)} />
+        EN <textarea ref={en} rows={3} defaultValue={value.map((x) => x.en).join('\n')} onBlur={set} />
       </label>
     </div>
   );
 }
 
+/** comma-separated names; the text stays as typed (a comma at the end included) while the list follows it */
+function ListInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [txt, setTxt] = useState(value.join(', '));
+  const parse = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean);
+  return (
+    <input
+      value={txt}
+      onChange={(e) => {
+        setTxt(e.target.value);
+        onChange(parse(e.target.value));
+      }}
+    />
+  );
+}
+
+/** the first of prefix1, prefix2 … that is not taken */
+const freeId = (prefix: string, taken: string[]): string => {
+  let n = taken.length + 1;
+  while (taken.includes(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+};
+
 function JsonField<T>({ label, value, onChange, rows = 6 }: { label: string; value: T | undefined; onChange: (v: T | undefined) => void; rows?: number }) {
   const [txt, setTxt] = useState(value === undefined ? '' : JSON.stringify(value, null, 1));
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => setTxt(value === undefined ? '' : JSON.stringify(value, null, 1)), [value]);
+  useEffect(() => {
+    setTxt(value === undefined ? '' : JSON.stringify(value, null, 1));
+    setErr(null);
+  }, [value]);
   return (
     <label className="jsonfield">
       {label}
@@ -317,14 +342,31 @@ const CHECK_TEMPLATES: Record<string, (roles: string[]) => Check> = {
   all: (r) => ({ kind: 'all', checks: [{ kind: 'part', role: r[0] ?? '' }] }),
 };
 
+const isObj = (x: unknown): boolean => typeof x === 'object' && x !== null && !Array.isArray(x);
+/** a check typed as JSON can lack the parts its own form edits; it then stays in the JSON field */
+function editable(c: Check): boolean {
+  switch (c.kind) {
+    case 'connected':
+    case 'not-connected':
+      return isObj(c.a) && isObj(c.b);
+    case 'param':
+      return isObj(c.cond);
+    case 'measure':
+      return isObj(c.expect) && (c.at === undefined || isObj(c.at)) && (c.ref === undefined || isObj(c.ref));
+    default:
+      return SIMPLE_CHECKS.includes(c.kind);
+  }
+}
+const SIMPLE_CHECKS = ['part', 'connected', 'not-connected', 'power', 'setting', 'param', 'measure', 'answer', 'ran', 'equivalent', 'record'];
+
 function CheckEditor({ value, onChange, roles, qids }: { value: Check | undefined; onChange: (c: Check | undefined) => void; roles: string[]; qids: string[] }) {
-  const kind = value?.kind ?? 'none';
-  const simple = ['part', 'connected', 'not-connected', 'power', 'setting', 'param', 'measure', 'answer', 'ran', 'equivalent', 'record'];
+  const simple = SIMPLE_CHECKS;
+  const kind = value === undefined ? 'none' : isObj(value) && editable(value) ? value.kind : 'json';
   return (
     <div className="checkeditor">
       <label>
         Проверка / check{' '}
-        <select value={simple.includes(kind) || kind === 'none' ? kind : 'json'} onChange={(e) => onChange(e.target.value === 'none' ? undefined : e.target.value === 'json' ? (value ?? CHECK_TEMPLATES.all(roles)) : CHECK_TEMPLATES[e.target.value](roles))}>
+        <select value={kind} onChange={(e) => onChange(e.target.value === 'none' ? undefined : e.target.value === 'json' ? (value ?? CHECK_TEMPLATES.all(roles)) : CHECK_TEMPLATES[e.target.value](roles))}>
           <option value="none">— (без проверка / none)</option>
           {simple.map((k) => (
             <option key={k} value={k}>
@@ -334,7 +376,9 @@ function CheckEditor({ value, onChange, roles, qids }: { value: Check | undefine
           <option value="json">сложена (JSON) / compound</option>
         </select>
       </label>
-      {value?.kind === 'part' ? (
+      {value !== undefined && kind === 'json' ? (
+        <JsonField<Check> label="JSON" value={value} onChange={(c) => onChange(c)} rows={8} />
+      ) : value?.kind === 'part' ? (
         <select value={value.role} onChange={(e) => onChange({ ...value, role: e.target.value })}>
           {roles.map((r) => (
             <option key={r}>{r}</option>
@@ -442,8 +486,6 @@ function CheckEditor({ value, onChange, roles, qids }: { value: Check | undefine
         </label>
       ) : value?.kind === 'record' ? (
         <input value={value.table} onChange={(e) => onChange({ ...value, table: e.target.value })} size={8} />
-      ) : value ? (
-        <JsonField<Check> label="JSON" value={value} onChange={(c) => onChange(c)} rows={8} />
       ) : null}
     </div>
   );
@@ -459,7 +501,7 @@ function extractSteps(text: string): Array<{ line: number; text: string }> {
   return out.slice(0, 60);
 }
 
-function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale: Locale; include: Set<string>; setInclude: (s: Set<string>) => void }) {
+function Attachments({ exId, locale, include, setInclude }: { exId: string; locale: Locale; include: Set<string>; setInclude: (s: Set<string>) => void }) {
   const [list, setList] = useState<AttachmentRec[]>([]);
   const [view, setView] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -467,11 +509,10 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
   const [paste, setPaste] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [cands, setCands] = useState<Array<{ line: number; text: string; on: boolean }> | null>(null);
-  const S = useStore.getState;
-  const refresh = () => listAttachments(ex.id).then(setList).catch((e) => setErr(String(e)));
+  const refresh = () => listAttachments(exId).then(setList).catch((e) => setErr(String(e)));
   useEffect(() => {
     void refresh();
-  }, [ex.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [exId]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = list.find((a) => a.id === view);
   useEffect(() => {
     if (!cur) return;
@@ -480,20 +521,28 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
     if (cur.type === 'text/plain') void cur.data.text().then(setTxt);
     return () => URL.revokeObjectURL(u);
   }, [cur]);
+  /** true when the change reached the browser's storage; otherwise the reason is shown */
+  const stored = async (change: Promise<unknown>): Promise<boolean> => {
+    try {
+      await change;
+      void refresh();
+      return true;
+    } catch (e) {
+      setErr(`${locale === 'mk' ? 'Прилогот не е зачуван' : 'The attachment was not saved'}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  };
   const add = async (f: File | undefined) => {
     if (!f) return;
     setErr(null);
     if (!(ATTACHMENT_TYPES as readonly string[]).includes(f.type)) return setErr(locale === 'mk' ? `Типот ${f.type || '?'} не е дозволен (PDF, слика, текст).` : `Type ${f.type || '?'} is not allowed (PDF, image, text).`);
     if (f.size > MAX_ATTACHMENT_BYTES) return setErr(locale === 'mk' ? 'Датотеката е преголема (најмногу 15 MB).' : 'The file is too large (15 MB max).');
-    await putAttachment({ id: newId('att'), exerciseId: ex.id, name: f.name.slice(0, 120), type: f.type, size: f.size, data: f, addedAt: new Date().toISOString() });
-    void refresh();
+    await stored(putAttachment({ id: newId('att'), exerciseId: exId, name: f.name.slice(0, 120), type: f.type, size: f.size, data: f, addedAt: new Date().toISOString() }));
   };
   const addPaste = async () => {
     if (!paste.trim()) return;
     const blob = new Blob([paste.slice(0, 200000)], { type: 'text/plain' });
-    await putAttachment({ id: newId('att'), exerciseId: ex.id, name: `${locale === 'mk' ? 'залепен текст' : 'pasted text'} ${dateText(Date.now(), locale)}.txt`, type: 'text/plain', size: blob.size, data: blob, addedAt: new Date().toISOString() });
-    setPaste('');
-    void refresh();
+    if (await stored(putAttachment({ id: newId('att'), exerciseId: exId, name: `${locale === 'mk' ? 'залепен текст' : 'pasted text'} ${dateText(Date.now(), locale)}.txt`, type: 'text/plain', size: blob.size, data: blob, addedAt: new Date().toISOString() }))) setPaste('');
   };
   return (
     <section className="auth-sec" data-testid="auth-attachments">
@@ -527,7 +576,7 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
               />{' '}
               {locale === 'mk' ? 'вклучи во извоз' : 'include in export'}
             </label>
-            <button className="mini" onClick={() => void deleteAttachment(a.id).then(refresh)}>
+            <button className="mini" onClick={() => void stored(deleteAttachment(a.id))}>
               ×
             </button>
           </li>
@@ -563,8 +612,6 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
           <button
             className="primary"
             onClick={() => {
-              const st = S();
-              void st;
               window.dispatchEvent(new CustomEvent('feit:auth-add-steps', { detail: cands.filter((c) => c.on).map((c) => c.text) }));
               setCands(null);
             }}
@@ -578,11 +625,46 @@ function Attachments({ ex, locale, include, setInclude }: { ex: Exercise; locale
   );
 }
 
+/** the lab in the editor with changes that are not saved: kept while other screens are open and over a reload */
+interface Unsaved {
+  ex: Exercise;
+  /** what is stored (or the untouched new lab), as text */
+  base: string;
+  /** the id it is stored under; null when it has not been saved yet */
+  savedAs: string | null;
+  /** the id its attachments are stored under */
+  attKey: string;
+}
+const UNSAVED_KEY = 'vl.authoring';
+let unsaved: Unsaved | null = (() => {
+  try {
+    const u = JSON.parse(sessionStorage.getItem(UNSAVED_KEY) ?? 'null') as Unsaved | null;
+    // written again once the editor has shown it: a text it cannot show is not brought back a second time
+    sessionStorage.removeItem(UNSAVED_KEY);
+    return u?.ex && Array.isArray(u.ex.steps) ? u : null;
+  } catch {
+    return null;
+  }
+})();
+function keepUnsaved(u: Unsaved | null): void {
+  unsaved = u;
+  try {
+    if (u) sessionStorage.setItem(UNSAVED_KEY, JSON.stringify(u));
+    else sessionStorage.removeItem(UNSAVED_KEY);
+  } catch {
+    /* no room or no storage: it is still kept while this page is open */
+  }
+}
+
 export default function Authoring() {
   const locale = useStore((s) => s.locale) as Locale;
   const custom = useStore((s) => s.custom);
   const S = useStore.getState;
-  const [ex, setEx] = useState<Exercise | null>(null);
+  const [ex, setEx] = useState<Exercise | null>(unsaved?.ex ?? null);
+  const [base, setBase] = useState(unsaved?.base ?? '');
+  const [savedAs, setSavedAs] = useState<string | null>(unsaved?.savedAs ?? null);
+  const [attKey, setAttKey] = useState(unsaved?.attKey ?? '');
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [tab, setTab] = useState<'meta' | 'att' | 'setup' | 'parts' | 'questions' | 'steps' | 'check'>('meta');
   const [stepIdx, setStepIdx] = useState(0);
   const [metas, setMetas] = useState<ProjectMeta[]>([]);
@@ -598,14 +680,52 @@ export default function Authoring() {
   useEffect(() => {
     const f = (e: Event) => {
       const texts = (e as CustomEvent<string[]>).detail;
-      setEx((cur) => (cur ? { ...cur, steps: [...cur.steps, ...texts.map((x, i) => ({ id: `x${cur.steps.length + i + 1}`, kind: 'info' as const, text: { mk: x, en: x } }))] } : cur));
+      setEx((cur) => {
+        if (!cur) return cur;
+        const steps = [...cur.steps];
+        for (const x of texts) steps.push({ id: freeId('x', steps.map((s) => s.id)), kind: 'info', text: { mk: x, en: x } });
+        return { ...cur, steps };
+      });
       setTab('steps');
     };
     window.addEventListener('feit:auth-add-steps', f);
     return () => window.removeEventListener('feit:auth-add-steps', f);
   }, []);
 
-  const v = useMemo(() => (ex ? validateExercise(JSON.parse(JSON.stringify(ex))) : null), [ex]);
+  const text = useMemo(() => (ex ? JSON.stringify(ex) : ''), [ex]);
+  const v = useMemo(() => (text ? validateExercise(JSON.parse(text)) : null), [text]);
+  const dirty = !!ex && text !== base;
+  useEffect(() => keepUnsaved(ex && dirty ? { ex, base, savedAs, attKey } : null), [ex, dirty, base, savedAs, attKey]);
+  const shown = useRef(ex);
+  shown.current = ex;
+  const fail = (what: string, e: unknown) => setMsg(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+
+  /** show a lab in the editor; `stored` when this is what the browser already holds */
+  const open = (x: Exercise, stored: boolean, untouched = stored) => {
+    setEx(x);
+    setBase(untouched ? JSON.stringify(x) : '');
+    setSavedAs(stored ? x.id : null);
+    setAttKey(x.id);
+    setTab('meta');
+    setStepIdx(0);
+    setTest(null);
+    setInclude(new Set());
+    setConfirmLeave(false);
+    setMsg(null);
+  };
+  const close = () => {
+    setEx(null);
+    setConfirmLeave(false);
+    setConfirmDel(false);
+    setMsg(null);
+  };
+  /** attachments of a lab that was never saved go with it, unless a saved lab has the same id */
+  const discard = async () => {
+    const id = attKey;
+    const orphan = !savedAs && !custom.some((c) => c.id === id);
+    close();
+    if (orphan) for (const a of await listAttachments(id).catch(() => [])) await deleteAttachment(a.id).catch(() => undefined);
+  };
   const roles = ex?.roles.map((r) => r.role) ?? [];
   const qids = ex?.questions?.map((q) => q.id) ?? [];
   const upd = (patch: Partial<Exercise>) => {
@@ -625,8 +745,32 @@ export default function Authoring() {
       setMsg(locale === 'mk' ? 'Ова id припаѓа на вградена вежба.' : 'This id belongs to a built-in lab.');
       return null;
     }
-    await putExercise(ex);
-    await S().loadCustom();
+    const other = ex.id === savedAs ? undefined : custom.find((c) => c.id === ex.id);
+    if (other) {
+      setMsg(locale === 'mk' ? `Id-то „${ex.id}“ веќе го користи вежбата „${tr(other.title, locale)}“. Сменете го id-то или уредете ја таа вежба.` : `The lab “${tr(other.title, locale)}” already uses the id “${ex.id}”. Change the id or edit that lab.`);
+      setTab('meta');
+      return null;
+    }
+    try {
+      await putExercise(ex);
+      if (attKey !== ex.id) {
+        // the id was changed: the attachments follow it; a lab saved under its old id keeps its own
+        const inc = new Set<string>();
+        for (const a of await listAttachments(attKey)) {
+          const id = savedAs ? newId('att') : a.id;
+          await putAttachment({ ...a, id, exerciseId: ex.id });
+          if (include.has(a.id)) inc.add(id);
+        }
+        setInclude(inc);
+        setAttKey(ex.id);
+      }
+      await S().loadCustom();
+    } catch (e) {
+      fail(locale === 'mk' ? 'Вежбата не е зачувана' : 'The lab was not saved', e);
+      return null;
+    }
+    setBase(JSON.stringify(ex));
+    setSavedAs(ex.id);
     setMsg(locale === 'mk' ? '✓ Зачувано.' : '✓ Saved.');
     return ex;
   };
@@ -636,18 +780,23 @@ export default function Authoring() {
     setBusy('selftest');
     const r = await lessonWorker.call({ op: 'selftest', ex: JSON.parse(JSON.stringify(ex)) as Exercise }, 180000);
     setBusy(null);
-    if (r.ok && r.op === 'selftest') setTest(r.steps);
+    if (shown.current !== ex) setMsg(locale === 'mk' ? 'Вежбата е сменета додека траеше самопроверката: пуштете ја повторно.' : 'The lab was changed during the self-test: run it again.');
+    else if (r.ok && r.op === 'selftest') setTest(r.steps);
     else setMsg(r.ok ? 'unexpected' : r.error);
   };
 
   const doExport = async () => {
     if (!ex || !v?.ok) return;
-    const atts = (await listAttachments(ex.id)).filter((a) => include.has(a.id));
-    downloadText(`${safeName(tr(ex.title, 'en') || ex.id)}.feitex.json`, await exportExercise(ex, APP_VERSION, atts.map((a) => ({ name: a.name, type: a.type, data: a.data }))));
+    try {
+      const atts = (await listAttachments(attKey)).filter((a) => include.has(a.id));
+      downloadText(`${safeName(tr(ex.title, 'en') || ex.id)}.feitex.json`, await exportExercise(ex, APP_VERSION, atts.map((a) => ({ name: a.name, type: a.type, data: a.data }))));
+    } catch (e) {
+      fail(locale === 'mk' ? 'Извозот не успеа' : 'The export failed', e);
+    }
   };
 
   const useProject = async (id: string, as: 'setup' | 'reference') => {
-    const p = await loadProject(id);
+    const p = await loadProject(id).catch((e) => fail(locale === 'mk' ? 'Проектот не може да се отвори' : 'The project cannot be opened', e));
     if (!p || !ex) return;
     if (as === 'setup') {
       if (p.bench) upd({ workspace: 'bench', board: p.bench.board, setup: { bench: { ...p.bench, revision: 0 } } });
@@ -676,7 +825,7 @@ export default function Authoring() {
               <li key={c.id}>
                 <b>{tr(c.title, locale)}</b> <span className="muted small">{c.subject} · {c.steps.length} {locale === 'mk' ? 'чекори' : 'steps'}</span>
                 <span className="spacer" />
-                <button className="mini" onClick={() => (setEx(JSON.parse(JSON.stringify(c)) as Exercise), setTab('meta'))}>
+                <button className="mini" onClick={() => open(JSON.parse(JSON.stringify(c)) as Exercise, true)}>
                   {locale === 'mk' ? 'Уреди' : 'Edit'}
                 </button>
                 <button className="mini" onClick={() => S().startLesson(c, 'practice')}>
@@ -686,7 +835,7 @@ export default function Authoring() {
             ))}
           </ul>
           <div className="row">
-            <button className="primary" onClick={() => setEx(blankExercise())} data-testid="auth-new">
+            <button className="primary" onClick={() => open(blankExercise(), false, true)} data-testid="auth-new">
               {locale === 'mk' ? 'Нова вежба' : 'New lab'}
             </button>
             <label className="filebtn">
@@ -698,12 +847,15 @@ export default function Authoring() {
                   const f = e.target.files?.[0];
                   e.target.value = '';
                   if (!f) return;
-                  const r = await importExercise(await readTextFile(f), new Set(Object.keys(LESSON_BY_ID)));
-                  if (r.ok) {
-                    setEx(r.exercise);
+                  try {
+                    const r = await importExercise(await readTextFile(f), new Set(Object.keys(LESSON_BY_ID)));
+                    if (!r.ok) return setMsg(r.errors.join('; '));
+                    open(r.exercise, false);
                     for (const a of r.attachments) await putAttachment({ id: newId('att'), exerciseId: r.exercise.id, name: a.name, type: a.type, size: a.size, data: a.data, addedAt: new Date().toISOString() });
                     setMsg(r.warnings.join('; ') || null);
-                  } else setMsg(r.errors.join('; '));
+                  } catch (x) {
+                    fail(locale === 'mk' ? 'Датотеката не може да се внесе' : 'The file cannot be imported', x);
+                  }
                 }}
               />
             </label>
@@ -732,7 +884,7 @@ export default function Authoring() {
         ))}
       </datalist>
       <div className="row">
-        <button onClick={() => setEx(null)}>← {locale === 'mk' ? 'Мои вежби' : 'My labs'}</button>
+        <button onClick={() => (dirty ? setConfirmLeave(true) : close())}>← {locale === 'mk' ? 'Мои вежби' : 'My labs'}</button>
         <b>
           <Rich text={tr(ex.title, locale)} />
         </b>
@@ -741,6 +893,15 @@ export default function Authoring() {
           {locale === 'mk' ? 'Зачувај' : 'Save'}
         </button>
       </div>
+      {confirmLeave && dirty ? (
+        <div className="row wrap" role="alert">
+          <span>{locale === 'mk' ? 'Последните промени не се зачувани.' : 'The latest changes are not saved.'}</span>
+          <button onClick={() => setConfirmLeave(false)}>{locale === 'mk' ? 'Продолжи со уредување' : 'Keep editing'}</button>
+          <button className="danger" onClick={() => void discard()}>
+            {locale === 'mk' ? 'Отфрли ги промените' : 'Discard the changes'}
+          </button>
+        </div>
+      ) : null}
       {msg ? (
         <p className="muted" role="status">
           {msg}
@@ -817,10 +978,10 @@ export default function Authoring() {
               </button>
             </div>
           ))}
-          <button onClick={() => upd({ sources: [...ex.sources, { id: `S${ex.sources.length + 1}`, kind: 'lab-sheet', doc: '' }] })}>+ {locale === 'mk' ? 'извор' : 'source'}</button>
+          <button onClick={() => upd({ sources: [...ex.sources, { id: freeId('S', ex.sources.map((x) => x.id)), kind: 'lab-sheet', doc: '' }] })}>+ {locale === 'mk' ? 'извор' : 'source'}</button>
         </section>
       ) : tab === 'att' ? (
-        <Attachments ex={ex} locale={locale} include={include} setInclude={setInclude} />
+        <Attachments exId={attKey} locale={locale} include={include} setInclude={setInclude} />
       ) : tab === 'setup' ? (
         <section className="auth-sec">
           <p>
@@ -861,6 +1022,7 @@ export default function Authoring() {
               </select>
               <input type="number" min={1} max={99} value={it.qty} onChange={(e) => upd({ inventory: ex.inventory.map((x, k) => (k === i ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)) })} />
               <input
+                key={`${it.type} ${JSON.stringify(it.params ?? {})}`}
                 defaultValue={Object.entries(it.params ?? {})
                   .map(([k, val]) => `${k}=${val}`)
                   .join(' ')}
@@ -900,7 +1062,7 @@ export default function Authoring() {
             </div>
           ))}
           <div className="row">
-            <button onClick={() => upd({ roles: [...ex.roles, { role: `X${ex.roles.length + 1}`, type: 'resistor' }] })}>+ {locale === 'mk' ? 'улога' : 'role'}</button>
+            <button onClick={() => upd({ roles: [...ex.roles, { role: freeId('X', roles), type: 'resistor' }] })}>+ {locale === 'mk' ? 'улога' : 'role'}</button>
             <button onClick={rolesFromDoc}>{locale === 'mk' ? 'Предложи улоги од почетната состојба/референцата' : 'Suggest roles from the start/reference'}</button>
           </div>
         </section>
@@ -939,6 +1101,7 @@ export default function Authoring() {
                     <label>
                       {locale === 'mk' ? 'Избори (id: текст, по еден ред)' : 'Choices (id: text, one per line)'}
                       <textarea
+                        key={q.id}
                         rows={3}
                         defaultValue={(q.choices ?? []).map((c) => `${c.id}: ${c.text.mk}`).join('\n')}
                         onBlur={(e) =>
@@ -947,19 +1110,19 @@ export default function Authoring() {
                               .split('\n')
                               .map((l) => /^\s*([\w-]+)\s*:\s*(.+)$/.exec(l))
                               .filter((m): m is RegExpExecArray => !!m)
-                              .map((m) => ({ id: m[1], text: { mk: m[2], en: m[2] } })),
+                              .map((m) => ({ id: m[1], text: (q.choices ?? []).find((c) => c.id === m[1] && c.text.mk === m[2])?.text ?? { mk: m[2], en: m[2] } })),
                           })
                         }
                       />
                     </label>
                     <label>
-                      {locale === 'mk' ? 'Точни (id, одделени со запирка)' : 'Correct (ids, comma-separated)'} <input value={(q.correct ?? []).join(',')} onChange={(e) => setQ({ correct: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+                      {locale === 'mk' ? 'Точни (id, одделени со запирка)' : 'Correct (ids, comma-separated)'} <ListInput key={q.id} value={q.correct ?? []} onChange={(correct) => setQ({ correct })} />
                     </label>
                   </>
                 ) : q.type === 'expr' ? (
                   <div className="row wrap">
                     <label>
-                      vars <input value={(q.expr?.vars ?? []).join(',')} onChange={(e) => setQ({ expr: { vars: e.target.value.split(',').map((x) => x.trim()).filter(Boolean), equals: q.expr?.equals ?? '' } })} />
+                      vars <ListInput key={q.id} value={q.expr?.vars ?? []} onChange={(vars) => setQ({ expr: { vars, equals: q.expr?.equals ?? '' } })} />
                     </label>
                     <label>
                       = <input className="mono" value={q.expr?.equals ?? ''} onChange={(e) => setQ({ expr: { vars: q.expr?.vars ?? [], equals: e.target.value } })} />
@@ -970,7 +1133,7 @@ export default function Authoring() {
               </fieldset>
             );
           })}
-          <button onClick={() => upd({ questions: [...(ex.questions ?? []), { id: `q${(ex.questions?.length ?? 0) + 1}`, type: 'number', prompt: { mk: '', en: '' }, unit: 'V', expect: { value: 0, tolRel: 0.05 } }] })}>+ {locale === 'mk' ? 'прашање' : 'question'}</button>
+          <button onClick={() => upd({ questions: [...(ex.questions ?? []), { id: freeId('q', qids), type: 'number', prompt: { mk: '', en: '' }, unit: 'V', expect: { value: 0, tolRel: 0.05 } }] })}>+ {locale === 'mk' ? 'прашање' : 'question'}</button>
           <JsonField label={locale === 'mk' ? 'Табели за мерење (напредно, JSON)' : 'Measurement tables (advanced, JSON)'} value={ex.tables} onChange={(tables) => upd({ tables: tables as Exercise['tables'] })} />
         </section>
       ) : tab === 'steps' ? (
@@ -1034,7 +1197,7 @@ export default function Authoring() {
               </div>
               <TrInput label={locale === 'mk' ? 'Упатство' : 'Instruction'} value={step.text} onChange={(text) => updStep(stepIdx, { text })} area />
               <TrInput label={locale === 'mk' ? 'Зошто (објаснување)' : 'Why (explanation)'} value={step.explain} onChange={(explain) => updStep(stepIdx, { explain })} area />
-              <TrLines key={`h${stepIdx}`} label={locale === 'mk' ? 'Совети (по еден ред)' : 'Hints (one per line)'} value={step.hints ?? []} onChange={(hints) => updStep(stepIdx, { hints: hints.length ? hints : undefined })} />
+              <TrLines key={`h${stepIdx} ${step.id}`} label={locale === 'mk' ? 'Совети (по еден ред)' : 'Hints (one per line)'} value={step.hints ?? []} onChange={(hints) => updStep(stepIdx, { hints: hints.length ? hints : undefined })} />
               <label>
                 {locale === 'mk' ? 'Прашања во чекорот' : 'Questions in the step'}{' '}
                 <select multiple value={step.questions ?? []} onChange={(e) => updStep(stepIdx, { questions: [...e.target.selectedOptions].map((o) => o.value) })}>
@@ -1118,11 +1281,15 @@ export default function Authoring() {
               <button
                 className="danger"
                 onClick={async () => {
-                  for (const a of await listAttachments(ex.id)) await deleteAttachment(a.id);
-                  await deleteExercise(ex.id);
-                  await S().loadCustom();
-                  setEx(null);
-                  setConfirmDel(false);
+                  if (!savedAs) return void discard();
+                  try {
+                    for (const a of await listAttachments(savedAs)) await deleteAttachment(a.id);
+                    await deleteExercise(savedAs);
+                    await S().loadCustom();
+                    close();
+                  } catch (e) {
+                    fail(locale === 'mk' ? 'Вежбата не е избришана' : 'The lab was not deleted', e);
+                  }
                 }}
               >
                 {locale === 'mk' ? 'Да, избриши' : 'Yes, delete'}

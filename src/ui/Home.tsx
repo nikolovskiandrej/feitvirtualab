@@ -109,13 +109,18 @@ export function Home() {
       S().openProject(pending.project);
       setPending(null);
     } else if (pending.kind === 'exercise') {
-      await putExercise(pending.exercise);
-      for (const a of pending.attachments) await putAttachment({ id: newId('att'), exerciseId: pending.exercise.id, name: a.name, type: a.type, size: a.size, data: a.data, addedAt: new Date().toISOString() });
-      await S().loadCustom();
-      S().say(locale === 'mk' ? `Вежбата „${tr(pending.exercise.title, locale)}“ е увезена.` : `Lab “${tr(pending.exercise.title, locale)}” imported.`);
+      const { exercise, attachments, name } = pending;
+      try {
+        await putExercise(exercise);
+        for (const a of attachments) await putAttachment({ id: newId('att'), exerciseId: exercise.id, name: a.name, type: a.type, size: a.size, data: a.data, addedAt: new Date().toISOString() });
+        await S().loadCustom();
+      } catch (e) {
+        return setPending({ kind: 'error', errors: [e instanceof Error ? e.message : String(e)], name });
+      }
+      S().say(locale === 'mk' ? `Вежбата „${tr(exercise.title, locale)}“ е увезена.` : `Lab “${tr(exercise.title, locale)}” imported.`);
       setPending(null);
       // the imported lab is shown where labs live: the library, filtered to its course
-      useStore.setState({ libSubject: pending.exercise.subject });
+      useStore.setState({ libSubject: exercise.subject });
       S().go('library');
     }
   };
@@ -325,7 +330,7 @@ export function Home() {
                       {m.lesson ? ` · ${lessonOf(m.lesson)?.number ?? m.lesson} (${m.done ?? 0}/${lessonOf(m.lesson)?.steps.length ?? '?'})` : ''}
                     </span>
                     <span className="spacer" />
-                    <button className="mini" onClick={() => void exportMeta(m.id)}>
+                    <button className="mini" onClick={() => void exportMeta(m.id).catch((e) => setListErr(e instanceof Error ? e.message : String(e)))}>
                       {t('exportFile')}
                     </button>
                     {confirmDel === m.id ? (
