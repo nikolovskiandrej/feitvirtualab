@@ -38,7 +38,7 @@ Root screenshot `Screenshot From 2026-12-06 12-42-39.png`: reseller photo of **N
 9. Master prompt mentions a “generator + Zener + ordinary diode + three resistors” limiter from the founder's notes: NOT present in supplied files → build as an original lesson, labeled as not source-backed.
 
 ## Next runnable action
-See bottom “Status log”.
+See the last section of this file (“Session 2026-12-26”, NEXT). Earlier NEXT lists are history.
 
 ## Status log
 - 2026-12-06: audit complete; app not yet scaffolded.
@@ -298,7 +298,7 @@ Commands/outcomes: `npm run typecheck` ✔; `npx vitest run` ✔ 196/196 (21 fil
   `src/ui/styles.css`, `tests/e2e/helpers.ts`, `tests/e2e/j10-robustness.spec.ts`, `tests/e2e/j11-library.spec.ts`,
   `scripts/*`, `docs/coverage/*`, `README.md`, `package.json`.
 
-### NEXT
+### NEXT at that time
 Final run in progress (log `$SCRATCH/final/summary.log`): `npm run build`, `npx vitest run --reporter=default
 --reporter=json --outputFile.json=test-results/unit-results.json`, `npm run e2e` (J1–J11 → test-results/e2e-results.json).
 Then `node scripts/coverage-report.mjs --vitest test-results/unit-results.json --playwright test-results/e2e-results.json`,
@@ -563,13 +563,13 @@ of the whole site; a new visual design. Materials stay read-only.
   cookie HttpOnly+Secure+Lax 12 h, reload, account chip, both solved labs pinned, 0.4.0 served, sign-out, closed
   again, assets 401 after sign-out. Release report: `docs/RELEASE-REPORT.mk.md` „Издание 0.4.0“.
 
-### NEXT (exact)
+### NEXT at that time
 1. Optional: Vercel Marketplace → Upstash Redis for a shared limit on failed sign-ins (`KV_REST_API_URL`,
    `KV_REST_API_TOKEN` are picked up by `server/auth/ratelimit.js` without code changes); redeploy.
 2. Password change: `docs/AUTH.md` („Промена на лозинка“).
 3. Everything else as listed before (8 topics without sheets, G-04 pinouts, Firefox project).
 
-### NEXT (exact)
+### NEXT at that time
 Release done. What remains is listed in `docs/RELEASE-REPORT.mk.md` („Што останува“):
 1. 8 topics „во тек“ (no sheets supplied, G-01): a new lesson in `src/lessons/library/originals.ts`, then `npm test`
    and `npx playwright test tests/e2e/j11-library.spec.ts`.
@@ -723,7 +723,7 @@ Scratch (outside the project): `/tmp/claude-1000/s/899027932547/scratchpad/` (ba
   `DEPLOY_URL`): dashboard „Virtual Lab“ with CSP, synthetic LD handout read in the browser to the review page,
   built-in lab, NI ELVIS 3D; 0 console errors, 0 requests off the origin, 0 POST/PUT → ✓.
 
-### NEXT (exact)
+### NEXT at that time
 Released 0.3.0. Possible next work, in order of value:
 1. Done in 0.3.0 (LD ЛВ6 lab and guided PDF import).
 2. Rerun everything: `npm run typecheck && npm test && npm run build && npm run e2e` (no server on 4173).
@@ -744,4 +744,43 @@ Found by checking Kirchhoff's current law on the *reported* currents for every c
 - Initial voltage/current of C and L had no effect; “30%” duty and “500m” rails were misread by the digital engine.
 - 74LS192 down-count from 10…15; CD4017B clock gating with INH; comparator without supply in AC.
 - Diagnosis: shorted VPS, LED overcurrent, IC supply too low/too high were computed but never shown.
-Tests: `tests/unit/kcl.test.ts` (all parts), `tests/unit/sim-regressions.test.ts` — 53 of them fail on the old code.
+Tests: `tests/unit/kcl.test.ts` (all parts), `tests/unit/sim-regressions.test.ts` — 54 of them fail on the old code.
+
+### B. Data integrity and sign-in — done (`10af758`)
+- Two tabs on one project: the later save overwrote the newer one. Saves now compare revision and write in one transaction
+  (`SaveConflict`); the user can keep both. Late lesson results of a project that is no longer open are dropped.
+- Settings of project files are validated field by field; IndexedDB is reopened after a failed open or a forced close.
+- Sign-in: attempts are counted before the password is checked (a burst passed the limit); the public list is exact; malformed
+  addresses and control characters in `next` are refused. Tests: `persistence-races.test.ts` (7 of 9 fail on the old code), `auth.test.ts`.
+
+### C. Interface robustness — done (`6eb8aa1`, `d38d6f6`, `f4b3e2c`, `4547fdc`)
+- Error screen instead of a blank page, sign-out confirmed by the server, WebGL contexts released, true reason of a failed save.
+- Live bench: at most 50 periods per run (LD-7 at 100 ms/div 20 s and a failure → 3.2 s), scope trigger and AC coupling, digital
+  reader follows the replay. LEDs of a matrix multiplexed at 900 Hz are drawn lit.
+- Files cannot use built-in object names as part types or ids.
+
+### D. Instruments and properties — done (`1bd9b0e`, `443d352`)
+- Meters, scope and table average over whole periods (`waveStats`, `wholePeriods`); −3 dB relative to the pass band (`cutoffs`).
+- A value typed for one part and left by clicking another part was written into the other part (J22).
+
+### E. KillSlop polish (`8f44e19`)
+Sign-in, dashboard, library, guide, settings dialog. NI ELVIS, boards, 3D models, instruments and the schematic are unchanged.
+
+### F. PDF import, tools, authoring, bench views — done (`2fde15a`, `ca5eec1`, `d2961fc`)
+- OCR could not be cancelled in the middle of a page; opened PDFs kept a worker each; edits made during a build were lost (J14d).
+- Logic tools: 11 variables crashed the page, a long XOR froze it; Karnaugh cells work by keyboard. Uncertainty: a component that
+  cannot be computed is reported (J23).
+- Authoring: unsaved work kept, commas in lists, rows after a deletion, malformed checks, id already in use, failed writes (J24).
+- The 3D 7-segment display follows the replay (LD-4), cancelled touches, potentiometer at 0 % (J25).
+
+### G. Cleanup (`2d21346`)
+Unused symbols, styles and `jsdom` removed; a DC sweep computes up to 2001 points, as its form accepts. Secret scan of the whole git
+history: placeholders, test fixtures and the dummy hash only.
+
+### Known, left as is
+- FGEN of the NI ELVIS accepts up to 20 Vpp: no supplied source states the limit. Initial conditions (`ic`) of parts are not used on
+  the bench. `dist/` contains source maps (served only after sign-in). Without KV the sign-in limit is per function instance.
+
+### NEXT
+1. Read `docs/RELEASE-REPORT.mk.md` („Ревизија 0.4.1“) and decide on publishing: merging `audit/0.4.1` into `main` and pushing deploys.
+2. Everything else as before (8 topics without sheets, G-04 pinouts, Firefox project).

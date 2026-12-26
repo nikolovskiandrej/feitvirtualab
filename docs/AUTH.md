@@ -11,13 +11,13 @@
 | Датотека | Улога |
 |---|---|
 | `middleware.js` | Vercel Routing Middleware: се извршува пред секое барање и го повикува `server/auth/gate.js`. |
-| `server/auth/gate.js` | Јавни се само `/login`, `/auth/*` (CSS/JS на страницата за најава), `/favicon.svg` и `/api/auth/*`. Сè друго бара сесија. Без `AUTH_SECRET` одговара `503` (затворено, никогаш отворено). |
+| `server/auth/gate.js` | Јавни се само точно овие адреси: `/login`, `/login.html`, `/auth/login.css`, `/auth/login.js`, `/favicon.svg`, `/robots.txt`, `/api/auth/login`, `/api/auth/logout` и `/api/auth/session`. Адресата се споредува како што е побарана, без декодирање. Сè друго бара сесија. Без `AUTH_SECRET` одговара `503` (затворено, никогаш отворено). |
 | `server/auth/token.js` | Сесија = потпишан токен `v1.<податоци>.<HMAC-SHA-256>` во колаче `__Host-vl_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`). Истекува по 12 ч. неактивност и најдоцна 7 дена по најавата; активна сесија добива нов рок најмногу еднаш на час. |
 | `server/auth/password.js` | Хеш на лозинка: scrypt (N = 2¹⁵, r = 8, p = 1, 16-бајтна случајна сол, 32-бајтен клуч), споредба со `timingSafeEqual`. |
-| `server/auth/ratelimit.js` | Ограничување на неуспешни обиди: 5 за 15 мин. по адреса + корисничко име, 20 за 15 мин. по адреса; по секој неуспех чека ~0,35–0,65 s. Со Upstash/Vercel KV (`KV_REST_API_URL`, `KV_REST_API_TOKEN`) броењето е заедничко за сите инстанци; без нив — во меморијата на инстанцата. |
+| `server/auth/ratelimit.js` | Ограничување на неуспешни обиди: 5 за 15 мин. по адреса + корисничко име, 20 за 15 мин. по адреса. Обидот се брои **пред** проверката на лозинката, за да не може повеќе истовремени барања да ја заобиколат границата; успешната најава го враќа. По секој неуспех чека ~0,35–0,65 s. Со Upstash/Vercel KV (`KV_REST_API_URL`, `KV_REST_API_TOKEN`) броењето е заедничко за сите инстанци; без нив — во меморијата на инстанцата. |
 | `server/auth/handlers.js`, `api/auth/{login,logout,session}.js` | Функции: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`. Одговорот за погрешно име и за погрешна лозинка е ист. Пријава од друг сајт (`Origin`/`Sec-Fetch-Site`) се одбива; `next` прифаќа само патеки на истиот сајт. |
 | `public/login.html`, `public/auth/login.{css,js}` | Страница за најава (без надворешни ресурси; работи и без JavaScript). |
-| `src/ui/auth.ts` | Апликацијата само прашува „кој е најавен“ (име, улога) и го прикажува копчето „Одјави се“; на 5 мин. и кога табот повторно ќе се види проверува дали сесијата е сè уште важечка — ако не, ја зачувува работата и отвора `/login?expired=1`. |
+| `src/ui/auth.ts` | Апликацијата само прашува „кој е најавен“ (име, улога) и го прикажува копчето „Одјави се“ (ако серверот не ја потврди одјавата, корисникот добива порака наместо лажна потврда); на 5 мин. и кога табот повторно ќе се види проверува дали сесијата е сè уште важечка — ако не, ја зачувува работата и отвора `/login?expired=1`. |
 | `scripts/auth-user.mjs` | Генерира хеш на лозинка и `AUTH_USERS`; лозинката се внесува без приказ и не се запишува никаде. |
 | `scripts/serve-auth.mjs` | Локален сервер: `dist/` зад истата проверка (за тестирање; `npm run serve:private`). |
 
@@ -65,7 +65,7 @@ npx vercel --prod                                             # или нов pu
 npm run build
 AUTH_SECRET=$(node scripts/auth-user.mjs secret) AUTH_USERS="$(node scripts/auth-user.mjs users tester owner)" npm run serve:private
 # http://localhost:4180/  (развојниот сервер `npm run dev` и `npm run preview` остануваат без најава)
-npm run e2e:auth          # 6 тестови во прелистувач со привремена тест-сметка
+npm run e2e:auth          # 8 тестови во прелистувач со привремена тест-сметка
 npx vitest run tests/unit/auth.test.ts
 ```
 

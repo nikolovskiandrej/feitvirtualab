@@ -20,7 +20,7 @@ const S = {
   exportFile: ['Извези', 'Export'],
   authoring: ['Автор на вежби', 'Lab authoring'],
   logicTools: ['Логички алатки', 'Logic tools'],
-  uncertainty: ['Мерна неодреденост', 'Measurement uncertainty'],
+  uncertainty: ['Мерна несигурност', 'Measurement uncertainty'],
   intro: ['Краток вовед', 'Short introduction'],
   delete: ['Избриши', 'Delete'],
   close: ['Затвори', 'Close'],

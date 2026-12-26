@@ -413,7 +413,7 @@ export function Home() {
                 </button>
                 <button className="startrow" onClick={() => S().go('uncertainty')} data-testid="go-uncertainty">
                   <b>{t('uncertainty')}</b>
-                  <span className="muted small">{mk ? 'Тип А и Б, проширена неодреденост' : 'Type A and B, expanded uncertainty'}</span>
+                  <span className="muted small">{mk ? 'Тип А и Б, проширена несигурност' : 'Type A and B, expanded uncertainty'}</span>
                 </button>
                 <button className="startrow" onClick={() => S().go('authoring')} data-testid="go-authoring">
                   <b>{t('authoring')}</b>

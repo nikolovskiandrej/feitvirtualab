@@ -2139,6 +2139,18 @@ table.selftest td.small {
   border-radius: 8px;
   padding: 10px 14px 12px;
 }
+.tool-card .tex-inline {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto; /* a long expression scrolls in its line instead of running out of the card */
+  vertical-align: bottom;
+}
+
+.tools-page label,
+.tools-page select {
+  max-width: 100%;
+}
+
 .tool-card.result {
   border-color: var(--accent);
 }

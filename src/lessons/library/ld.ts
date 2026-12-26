@@ -346,7 +346,7 @@ const ld1 = exercise({
       id: 'ld1-f-wire',
       section: 't2',
       kind: 'connect',
-      text: tr('Реализирајте A′ = (A·A)′ и B′ = (B·B)′ со две NAND порти (кратко споени влезови), па F = (A′·B′)′ со трета. Приклучете ги A и B на маса.', 'Build A′ = (A·A)′ and B′ = (B·B)′ with two NAND gates (inputs tied together), then F = (A′·B′)′ with a third. Tie A and B to ground.'),
+      text: tr('Реализирајте A′ = (A·A)′ и B′ = (B·B)′ со две NAND порти (кратко споени влезови), па F = (A′·B′)′ со трета. На излезот F поврзете ги отпорникот 220 Ω и LED како на Слика 1б, а DMM на F. Приклучете ги A и B на маса.', 'Build A′ = (A·A)′ and B′ = (B·B)′ with two NAND gates (inputs tied together), then F = (A′·B′)′ with a third. Connect the 220 Ω resistor and the LED to the output F as in Figure 1b, and the DMM to F. Tie A and B to ground.'),
       explain: tr('NAND со споени влезови е инвертор: (X·X)′ = X′.', 'A NAND with tied inputs is an inverter: (X·X)′ = X′.'),
       targets: [{ role: 'U1' }],
       demo: [

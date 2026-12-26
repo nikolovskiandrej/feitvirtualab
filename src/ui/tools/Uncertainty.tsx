@@ -196,7 +196,7 @@ export default function Uncertainty() {
         ) : (
           <p className="muted">{locale === 'mk' ? 'Внесете мерења и/или компоненти од тип Б.' : 'Enter readings and/or type B components.'}</p>
         )}
-        <p className="muted small">{locale === 'mk' ? 'Неодреденоста се заокружува нагоре на две значајни цифри, а резултатот на истото децимално место. Систематските грешки (на пр. оптоварување од волтметарот) не се дел од U: исправете ги посебно.' : 'The uncertainty is rounded up to two significant digits and the result to the same decimal place. Systematic errors (e.g. voltmeter loading) are not part of U: correct them separately.'}</p>
+        <p className="muted small">{locale === 'mk' ? 'Несигурноста се заокружува нагоре на две значајни цифри, а резултатот на истото децимално место. Систематските грешки (на пр. оптоварување од волтметарот) не се дел од U: исправете ги посебно.' : 'The uncertainty is rounded up to two significant digits and the result to the same decimal place. Systematic errors (e.g. voltmeter loading) are not part of U: correct them separately.'}</p>
       </section>
       {card ? <Formula card={card} /> : null}
     </div>
