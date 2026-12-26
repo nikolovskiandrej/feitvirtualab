@@ -9,7 +9,7 @@ import type { BoardId, ModuleId } from '../bench/boards';
 import type { RunKind } from '../sim/run';
 import { COMPONENT_BY_TYPE } from '../catalog/components';
 import { BOARDS } from '../bench/boards';
-import { validateBench, validateCircuitDoc } from '../storage/project';
+import { completeBench, completeDoc, validateBench, validateCircuitDoc } from '../storage/project';
 
 export const EXERCISE_FORMAT = 'feit-vlab.exercise' as const;
 export const EXERCISE_VERSION = 1;
@@ -565,11 +565,20 @@ export function validateExercise(raw: unknown): ExerciseValidation {
   if (raw.setup !== undefined) {
     if (!isObj(raw.setup)) err.push('setup');
     else {
-      if (raw.setup.doc !== undefined) validateCircuitDoc(raw.setup.doc, err);
-      if (raw.setup.bench !== undefined) validateBench(raw.setup.bench, err);
+      if (raw.setup.doc !== undefined) {
+        completeDoc(raw.setup.doc);
+        validateCircuitDoc(raw.setup.doc, err);
+      }
+      if (raw.setup.bench !== undefined) {
+        completeBench(raw.setup.bench);
+        validateBench(raw.setup.bench, err);
+      }
     }
   }
-  if (raw.reference !== undefined) validateCircuitDoc(raw.reference, err);
+  if (raw.reference !== undefined) {
+    completeDoc(raw.reference);
+    validateCircuitDoc(raw.reference, err);
+  }
   if (err.length) return { ok: false, errors: err.slice(0, 30) };
   return { ok: true, errors: [], exercise: raw as unknown as Exercise };
 }

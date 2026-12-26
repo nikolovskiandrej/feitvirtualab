@@ -198,6 +198,26 @@ describe('damaged files', () => {
     expect(doc.analysis).toMatchObject({ kind: 'op', tran: { tstop: 10e-3 }, ac: { fstart: 10, scale: 'log', points: 11 } });
     expect(() => benchToCircuit(bench!)).not.toThrow();
   });
+  it('names every object has are neither component types nor part ids', () => {
+    for (const change of [(r: any) => (r.doc.parts[0].type = 'toString'), (r: any) => (r.doc.parts[0].id = '__proto__'), (r: any) => (r.bench.parts[0].type = '__proto__'), (r: any) => (r.bench.parts[0].id = 'constructor')]) {
+      const raw = file((r) => {
+        r.doc = JSON.parse(JSON.stringify(circuit('5')));
+        r.bench.parts = [{ id: 'bp1', type: 'resistor', ref: 'R1', params: { R: '1k' }, pins: { '1': 'A:a1', '2': 'A:a5' } }];
+      });
+      expect(migrateProject(JSON.parse(JSON.stringify(raw))).ok).toBe(true);
+      change(raw);
+      expect(migrateProject(raw).ok).toBe(false);
+    }
+  });
+  it('an exercise file with a bench without settings starts with the default ones', async () => {
+    const { validateExercise } = await import('../../src/lessons/schema');
+    const { startWork } = await import('../../src/lessons/session');
+    const { LESSON_BY_ID } = await import('../../src/lessons/library');
+    const { instruments: _i, modules: _m, cables: _c, power: _p, ...bare } = emptyBench();
+    const v = validateExercise({ ...JSON.parse(JSON.stringify(LESSON_BY_ID['ld-7'])), id: 'x', setup: { bench: bare } });
+    expect(v.ok, v.errors.join()).toBe(true);
+    expect(() => benchToCircuit(startWork(v.exercise!).bench!)).not.toThrow();
+  });
   it('an intact project comes through unchanged, scope options and module pins included', async () => {
     const p = newProject('Цел', '3d');
     p.bench = emptyBench();

@@ -63,6 +63,8 @@ type Errors = string[];
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const str = (x: unknown, max = LIMITS.str): x is string => typeof x === 'string' && x.length <= max;
+/** an id used as a key of result tables: names every object already has (`__proto__`, `constructor`) are refused */
+const idOk = (x: unknown): x is string => str(x) && !(x in {});
 const pt = (x: unknown): boolean => isObj(x) && finite(x.x) && finite(x.y) && Math.abs(x.x as number) <= LIMITS.coord && Math.abs(x.y as number) <= LIMITS.coord;
 
 function checkParams(p: unknown, where: string, e: Errors): void {
@@ -100,7 +102,7 @@ export function validateCircuitDoc(d: unknown, e: Errors = []): d is CircuitDoc 
   (d.parts as unknown[]).forEach((p, i) => {
     const w = `part ${i + 1}`;
     if (!isObj(p)) return void e.push(`${w}: not an object`);
-    if (!str(p.id) || ids.has(p.id as string)) e.push(`${w}: missing or duplicate id`);
+    if (!idOk(p.id) || ids.has(p.id)) e.push(`${w}: missing or duplicate id`);
     ids.add(p.id as string);
     if (!str(p.type) || !COMPONENT_BY_TYPE[p.type as string]) e.push(`${w}: unknown component type "${String(p.type).slice(0, 40)}"`);
     if (!str(p.ref, 40)) e.push(`${w}: ref`);
@@ -136,9 +138,11 @@ export function validateBench(b: unknown, e: Errors = []): b is BenchDoc {
   if (!Array.isArray(b.parts) || b.parts.length > LIMITS.parts) e.push('bench: parts');
   if (!Array.isArray(b.wires) || b.wires.length > LIMITS.wires) e.push('bench: wires');
   if (e.length) return false;
+  const ids = new Set<string>();
   (b.parts as unknown[]).forEach((p, i) => {
-    if (!isObj(p) || !str(p.id) || !str(p.type) || !COMPONENT_BY_TYPE[p.type as string] || !isObj(p.pins)) e.push(`bench part ${i + 1}: invalid`);
+    if (!isObj(p) || !idOk(p.id) || ids.has(p.id) || !str(p.ref, 40) || !str(p.type) || !COMPONENT_BY_TYPE[p.type as string] || !isObj(p.pins)) e.push(`bench part ${i + 1}: invalid`);
     else {
+      ids.add(p.id);
       checkParams(p.params, `bench part ${i + 1}`, e);
       for (const v of Object.values(p.pins)) if (!str(v, 80)) e.push(`bench part ${i + 1}: pin hole`);
     }
@@ -203,7 +207,7 @@ function readInstruments(x: unknown): BenchInstruments {
 function readModules(x: unknown): BenchModule[] {
   if (!Array.isArray(x)) return [];
   return x.slice(0, 16).flatMap((m): BenchModule[] => {
-    if (!isObj(m) || !str(m.id) || !str(m.module) || !Object.hasOwn(MODULES, m.module) || (m.at !== undefined && !str(m.at, 80))) return [];
+    if (!isObj(m) || !idOk(m.id) || !str(m.module) || !Object.hasOwn(MODULES, m.module) || (m.at !== undefined && !str(m.at, 80))) return [];
     const io: BenchModule['io'] = {};
     if (isObj(m.io))
       for (const [pin, g] of Object.entries(m.io).slice(0, 100))
@@ -217,6 +221,23 @@ function readCables(x: unknown): BenchDoc['cables'] {
   return x.slice(0, 8).filter((c): c is BenchDoc['cables'][number] => isObj(c) && ['SCOPE_CH0', 'SCOPE_CH1', 'FGEN_BNC'].includes(String(c.from)) && ['BNC1', 'BNC2'].includes(String(c.to)));
 }
 
+/** fill the fields a circuit or bench from a file may lack or have damaged (in place, before it is validated) */
+export function completeDoc(doc: unknown): void {
+  if (!isObj(doc)) return;
+  doc.analysis = readAnalysis(doc.analysis);
+  doc.instruments = isObj(doc.instruments) ? doc.instruments : {};
+  for (const k of ['probes', 'junctions', 'labels']) doc[k] = Array.isArray(doc[k]) ? doc[k] : [];
+  doc.revision = finite(doc.revision) ? doc.revision : 0;
+}
+export function completeBench(b: unknown): void {
+  if (!isObj(b)) return;
+  b.instruments = readInstruments(b.instruments);
+  b.modules = readModules(b.modules);
+  b.cables = readCables(b.cables);
+  b.power = withDefaults({ workstation: false, board: false }, b.power);
+  b.revision = finite(b.revision) ? b.revision : 0;
+}
+
 /** bring an older (or partial) project to the current shape; reject newer versions */
 export function migrateProject(raw: unknown): { ok: true; project: Project } | { ok: false; errors: string[] } {
   const e: Errors = [];
@@ -224,27 +245,12 @@ export function migrateProject(raw: unknown): { ok: true; project: Project } | {
   if (raw.format !== PROJECT_FORMAT) return { ok: false, errors: [`not a FEIT Virtual Lab project (format "${String(raw.format).slice(0, 40)}")`] };
   if (!finite(raw.version)) return { ok: false, errors: ['missing version'] };
   if (raw.version > PROJECT_VERSION) return { ok: false, errors: [`project version ${raw.version} is newer than this app (${PROJECT_VERSION}); update the app to open it`] };
-  const doc = raw.doc as Record<string, unknown>;
-  if (isObj(doc)) {
-    // fill fields introduced after the first drafts
-    doc.analysis = readAnalysis(doc.analysis);
-    doc.instruments = isObj(doc.instruments) ? doc.instruments : {};
-    doc.probes = Array.isArray(doc.probes) ? doc.probes : [];
-    doc.junctions = Array.isArray(doc.junctions) ? doc.junctions : [];
-    doc.labels = Array.isArray(doc.labels) ? doc.labels : [];
-    doc.revision = finite(doc.revision) ? doc.revision : 0;
-  }
+  const doc = raw.doc;
+  completeDoc(doc);
   validateCircuitDoc(doc, e);
   if (raw.bench !== null && raw.bench !== undefined) {
-    const b = raw.bench as Record<string, unknown>;
-    if (isObj(b)) {
-      b.instruments = readInstruments(b.instruments);
-      b.modules = readModules(b.modules);
-      b.cables = readCables(b.cables);
-      b.power = withDefaults({ workstation: false, board: false }, b.power);
-      b.revision = finite(b.revision) ? b.revision : 0;
-    }
-    validateBench(b, e);
+    completeBench(raw.bench);
+    validateBench(raw.bench, e);
   }
   if (!str(raw.id) || !str(raw.title)) e.push('project: id/title');
   if (e.length) return { ok: false, errors: e.slice(0, 20) };

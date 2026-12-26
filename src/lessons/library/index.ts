@@ -18,4 +18,5 @@ export const LIBRARY: Exercise[] = [...LD_LESSONS, ld2, ld3, ld4, ld5, ld6, ld7,
 /** solved walkthroughs: opened from the dashboard (pinned in the project list), not listed in the library */
 export const SOLVED: Exercise[] = [ld7Solved, ld6Solved];
 
-export const LESSON_BY_ID: Record<string, Exercise> = Object.fromEntries([...LIBRARY, ...SOLVED].map((e) => [e.id, e]));
+/** no prototype: an id from a link or a file is found only when it is a lab */
+export const LESSON_BY_ID: Record<string, Exercise> = Object.assign(Object.create(null), Object.fromEntries([...LIBRARY, ...SOLVED].map((e) => [e.id, e])));

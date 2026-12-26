@@ -1581,7 +1581,8 @@ C({
   ),
 });
 
-export const COMPONENT_BY_TYPE: Record<string, ComponentDef> = Object.fromEntries(COMPONENTS.map((c) => [c.type, c]));
+/** no prototype: a type read from a file (`toString`, `constructor`) is found only when it is a component */
+export const COMPONENT_BY_TYPE: Record<string, ComponentDef> = Object.assign(Object.create(null), Object.fromEntries(COMPONENTS.map((c) => [c.type, c])));
 
 export function getComponent(type: string): ComponentDef {
   const c = COMPONENT_BY_TYPE[type];
